@@ -532,6 +532,61 @@ body.ss-blurred #app,body.ss-blurred #profile-modal,body.ss-blurred #media-light
 @media(max-width:520px){
   .tune-grid{grid-template-columns:1fr}
 }
+/* === PATCH 1: 1-CLICK LIGHT/DARK MODE, ACCENT THEMES & DRAMATIC MOTION === */
+body.light-mode {
+  --bg-oled: #e5e7eb;
+  --bg-app: #ffffff;
+  --bg-sidebar: #f8fafc;
+  --bg-stage: #efeae2;
+  --bg-bar: rgba(255, 255, 255, 0.9);
+  --bg-input: #f1f5f9;
+  --border: rgba(0, 0, 0, 0.08);
+  --bubble-out: linear-gradient(145deg, #25d366 0%, #128c7e 100%);
+  --bubble-in: #ffffff;
+  --text: #0f172a;
+  --muted: #64748b;
+}
+body.light-mode #sidebar { background: #f8fafc; }
+body.light-mode #chat-stage { background-color: #efeae2; }
+body.light-mode .theirs .bubble { background: #ffffff; color: #111827; }
+body.light-mode .theirs .bubble::after { background: #ffffff; }
+body.light-mode .mine .bubble::after { background: #128c7e; }
+body.light-mode .composer-pill { background: #f1f5f9; }
+body.light-mode .composer-pill input { color: #0f172a; }
+
+body.theme-sapphire { --bubble-out: linear-gradient(145deg, #0a84ff 0%, #005bb5 100%); }
+body.theme-sapphire .mine .bubble::after { background: #005bb5; }
+body.theme-royal { --bubble-out: linear-gradient(145deg, #9333ea 0%, #581c87 100%); }
+body.theme-royal .mine .bubble::after { background: #581c87; }
+body.theme-sunset { --bubble-out: linear-gradient(145deg, #f97316 0%, #be123c 100%); }
+body.theme-sunset .mine .bubble::after { background: #be123c; }
+
+@keyframes bubbleSpringIn {
+  0% { opacity: 0; transform: translateY(14px) scale(0.93); filter: blur(2px); }
+  70% { opacity: 1; transform: translateY(-2px) scale(1.015); filter: blur(0); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes floatUpFade {
+  0% { opacity: 1; transform: translateY(0) scale(0.8); }
+  50% { opacity: 1; transform: translateY(-28px) scale(1.35); }
+  100% { opacity: 0; transform: translateY(-54px) scale(1.1); }
+}
+
+.msg-row { animation: bubbleSpringIn 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.pill-btn, .circle-action-btn, .hf-toggle-btn, .tool-icon {
+  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.25s ease, box-shadow 0.25s ease;
+}
+.pill-btn:active, .circle-action-btn:active, .hf-toggle-btn:active, .tool-icon:active { transform: scale(0.86); }
+.pill-btn:hover { transform: translateY(-1px) scale(1.06); }
+.floating-burst {
+  position: fixed;
+  pointer-events: none;
+  font-size: 26px;
+  z-index: 2500;
+  animation: floatUpFade 0.85s ease-out forwards;
+}
+#emoji-picker { max-height: 220px; overflow-y: auto; }
+
 </style>
 </head>
 <body>
@@ -657,6 +712,7 @@ body.ss-blurred #app,body.ss-blurred #profile-modal,body.ss-blurred #media-light
           <button id="theme-picker-btn" class="pill-btn" title="Theme Colors"><svg class="ui-ico"><use href="#ico-palette"/></svg></button>
           <button id="settings-open-btn" class="pill-btn" title="Settings & Privacy"><svg class="ui-ico"><use href="#ico-settings"/></svg></button>
           <button id="logout-btn" class="pill-btn" title="Sign Out">⎋</button>
+          <button class="pill-btn" id="mode-btn" type="button" title="Toggle Light / Dark Mode">☀️</button>
         </div>
       </div>
       <input id="search-input" class="search-box" type="search" placeholder="Search chats, groups, or people">
@@ -4773,6 +4829,82 @@ function setupCameraStudio() {
 }
 
 boot();
+/* === PATCH 3: 1-CLICK LIGHT/DARK, ACCENT CYCLER, BURSTS & 140+ EMOJIS === */
+(() => {
+  const modeBtn = document.getElementById("mode-btn");
+  const themeBtn = document.getElementById("theme-btn");
+  const THEMES = ["", "theme-sapphire", "theme-royal", "theme-sunset"];
+  let themeIdx = Number(localStorage.getItem("sm_accent_idx") || 0);
+
+  function spawnBurst(x, y, symbol) {
+    const el = document.createElement("div");
+    el.className = "floating-burst";
+    el.textContent = symbol;
+    el.style.left = `${(x || window.innerWidth / 2) - 12}px`;
+    el.style.top = `${(y || 60) - 12}px`;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 900);
+  }
+
+  function applyAppearance() {
+    const isLight = localStorage.getItem("sm_light_mode") === "1";
+    document.body.classList.toggle("light-mode", isLight);
+    if (modeBtn) modeBtn.textContent = isLight ? "🌙" : "☀️";
+    THEMES.forEach((t) => t && document.body.classList.remove(t));
+    if (THEMES[themeIdx]) document.body.classList.add(THEMES[themeIdx]);
+  }
+  applyAppearance();
+
+  if (modeBtn) {
+    modeBtn.onclick = (e) => {
+      const nextLight = !document.body.classList.contains("light-mode");
+      localStorage.setItem("sm_light_mode", nextLight ? "1" : "0");
+      applyAppearance();
+      spawnBurst(e.clientX, e.clientY, nextLight ? "☀️" : "🌙");
+    };
+  }
+
+  if (themeBtn) {
+    themeBtn.onclick = (e) => {
+      themeIdx = (themeIdx + 1) % THEMES.length;
+      localStorage.setItem("sm_accent_idx", String(themeIdx));
+      applyAppearance();
+      spawnBurst(e.clientX, e.clientY, "🎨");
+    };
+  }
+
+  // Expand Emoji Picker to 140+ Emojis
+  const picker = document.getElementById("emoji-picker");
+  const inputEl = document.getElementById("msg-input") || document.getElementById("input");
+  if (picker && inputEl) {
+    const EXPANDED_EMOJIS = [
+      "😀","😃","😄","😁","😆","😅","🤣","😂","🙂","🙃","😉","😊","😇","🥰","😍","🤩",
+      "😘","😗","😚","😙","🥲","😋","😛","😜","🤪","😝","🤑","🤗","🤭","🤫","🤔","🤐",
+      "🤨","😐","😑","😶","😏","😒","🙄","😬","🤥","😌","😔","😪","🤤","😴","😷","🤒",
+      "🤕","🤢","🤮","🤧","🥵","🥶","🥴","😵","🤯","🤠","🥳","🥸","😎","🤓","🧐","😕",
+      "😟","🙁","😮","😯","😲","😳","🥺","😦","😧","😨","😰","😥","😢","😭","😱","😖",
+      "😣","😞","😓","😩","😫","🥱","😤","😡","😠","🤬","😈","👿","💀","☠️","💩","🤡",
+      "👋","🤚","🖐️","✋","🖖","👌","🤌","🤏","✌️","🤞","🤟","🤘","🤙","👈","👉","👆",
+      "👇","☝️","👍","👎","✊","👊","🤛","🤜","👏","🙌","🫶","👐","🤲","🤝","🙏","💪",
+      "❤️","🧡","💛","💚","💙","💜","🖤","🤍","🤎","💔","❤️‍🔥","💕","💞","💓","💗","💖",
+      "💘","💝","🔥","✨","🌟","💫","💥","💯","🎉","🎊","🎈","🏆","🥇","🎯","🚀","🎶",
+      "🎧","📸","🎥","🎤","💬","💡","🔒","✅","❌","⚡","☀️","🌙","🌈","☕","🍕","🍔"
+    ];
+    picker.innerHTML = "";
+    EXPANDED_EMOJIS.forEach((em) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "emoji-choice";
+      b.textContent = em;
+      b.onclick = () => {
+        inputEl.value += em;
+        inputEl.dispatchEvent(new Event("input"));
+        inputEl.focus();
+      };
+      picker.appendChild(b);
+    });
+  }
+})();
 </script>
 </body>
 </html>
