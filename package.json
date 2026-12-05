@@ -16,7 +16,8 @@
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.5.0",
     "pg": "^8.23.1",
-    "socket.io": "^4.8.4"
+    "socket.io": "^4.8.4",
+    "@supabase/supabase-js": "^2.45.0"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
