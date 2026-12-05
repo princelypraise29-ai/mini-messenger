@@ -5157,9 +5157,18 @@ boot();
     });
   }
 })();
-  /* === STATUS UPDATES ENGINE (SUPABASE + CLOUDINARY + SOCKET.IO) === */
+  /* === STATUS UPDATES ENGINE (AUTO-MOUNT + SUPABASE + CLOUDINARY) === */
 (() => {
-  const strip = document.getElementById("status-strip");
+  // 1. Auto-place #status-strip right above #pinned-chats-bar (below All/Unread/Favorites)
+  let strip = document.getElementById("status-strip");
+  const pinnedBar = document.getElementById("pinned-chats-bar");
+  if (pinnedBar && (!strip || strip.parentElement !== pinnedBar.parentElement)) {
+    if (strip) strip.remove();
+    strip = document.createElement("div");
+    strip.id = "status-strip";
+    pinnedBar.parentElement.insertBefore(strip, pinnedBar);
+  }
+
   const viewerModal = document.getElementById("status-viewer-modal");
   const creatorModal = document.getElementById("status-creator-modal");
   if (!strip || !viewerModal || !creatorModal) return;
@@ -5170,25 +5179,32 @@ boot();
   let selectedFile = null;
   let viewerTimer = null;
 
-  async function getAuthSession() {
-    if (window.supabaseClient) {
-      const { data } = await window.supabaseClient.auth.getSession();
-      return data?.session || null;
-    }
-    return null;
-  }
-
-  async function loadStatuses() {
+  // Read logged-in Supabase session from memory or localStorage
+  async function getAuthInfo() {
     try {
-      const res = await fetch("/api/statuses");
-      allStatuses = await res.json();
-      renderStatusStrip();
+      const sb = window.supabaseClient || window.sb || (typeof supabase !== "undefined" && supabase.auth ? supabase : null);
+      if (sb?.auth) {
+        const { data } = await sb.auth.getSession();
+        if (data?.session) return { token: data.session.access_token, user: data.session.user };
+      }
     } catch (_) {}
+
+    // Fallback: read Supabase token stored in browser localStorage
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith("sb-") && k.endsWith("-auth-token")) {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(k));
+          if (parsed?.access_token) return { token: parsed.access_token, user: parsed.user };
+        } catch (_) {}
+      }
+    }
+    return { token: null, user: null };
   }
 
-  function renderStatusStrip() {
-    const myUid = window.currentUser?.id || window.me?.id || window.me?.uid || "";
-    const myAvatar = window.currentUser?.user_metadata?.avatar_url || window.me?.photoURL || "";
+  function renderStatusStrip(myUser) {
+    const myUid = myUser?.id || "";
+    const myAvatar = myUser?.user_metadata?.avatar_url || "";
     const grouped = new Map();
 
     allStatuses.forEach((s) => {
@@ -5198,7 +5214,7 @@ boot();
 
     strip.innerHTML = "";
 
-    // 1. "My Status" button
+    // 1. Always render "My Status (+)" first
     const myItems = grouped.get(myUid) || [];
     const myDiv = document.createElement("div");
     myDiv.className = "status-item";
@@ -5219,7 +5235,7 @@ boot();
     };
     strip.appendChild(myDiv);
 
-    // 2. Contacts' Statuses
+    // 2. Render Contacts' Status Rings
     grouped.forEach((items, uid) => {
       if (uid === myUid) return;
       const latest = items[items.length - 1];
@@ -5235,6 +5251,18 @@ boot();
       el.onclick = () => openStatusViewer(items, myUid);
       strip.appendChild(el);
     });
+  }
+
+  async function loadStatuses() {
+    const { user } = await getAuthInfo();
+    renderStatusStrip(user); // Show "My Status (+)" immediately
+    try {
+      const res = await fetch("/api/statuses");
+      if (res.ok) {
+        allStatuses = await res.json();
+        renderStatusStrip(user);
+      }
+    } catch (_) {}
   }
 
   function openStatusCreator() {
@@ -5279,8 +5307,7 @@ boot();
   };
 
   document.getElementById("sc-post-btn").onclick = async () => {
-    const session = await getAuthSession();
-    const token = session?.access_token;
+    const { token, user } = await getAuthInfo();
     if (!token) return alert("Please sign in first.");
 
     const postBtn = document.getElementById("sc-post-btn");
@@ -5304,16 +5331,27 @@ boot();
         media_url = upData.url || upData.mediaUrl || upData.secure_url || "";
         type = selectedFile.type.startsWith("video/") ? "video" : selectedFile.type.startsWith("audio/") ? "audio" : "image";
       } else if (!text_content) {
-        postBtn.disabled = false;
-        postBtn.textContent = "Post ➤";
         return;
       }
 
-      await fetch("/api/statuses", {
+      const postRes = await fetch("/api/statuses", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ type, text_content, bg_color: BG_COLORS[colorIdx], media_url })
+        body: JSON.stringify({
+          type,
+          text_content,
+          bg_color: BG_COLORS[colorIdx],
+          media_url,
+          user_name: user?.user_metadata?.full_name || user?.email?.split("@")[0] || "User",
+          user_avatar: user?.user_metadata?.avatar_url || ""
+        })
       });
+
+      if (!postRes.ok) {
+        const err = await postRes.json();
+        alert("Status failed: " + (err.error || "Unknown error"));
+        return;
+      }
 
       creatorModal.style.display = "none";
       await loadStatuses();
@@ -5331,6 +5369,7 @@ boot();
     viewerModal.style.display = "flex";
 
     function showSlide(i) {
+      idx = i;
       clearInterval(viewerTimer);
       if (i >= items.length) {
         viewerModal.style.display = "none";
@@ -5339,7 +5378,7 @@ boot();
       }
       const s = items[i];
       document.getElementById("sv-name").textContent = s.user_name || "User";
-      document.getElementById("sv-avatar").src = s.user_avatar || "https://ui-avatars.com";
+      document.getElementById("sv-avatar").src = s.user_avatar || "https://ui-avatars.com" + encodeURIComponent(s.user_name || "U");
       document.getElementById("sv-time").textContent = new Date(s.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
       barsEl.innerHTML = items.map((_, bIdx) => `<div class="sv-bar"><div class="sv-bar-fill" style="width:${bIdx < i ? 100 : 0}%"></div></div>`).join("");
@@ -5363,7 +5402,7 @@ boot();
         fetch(`/api/statuses/${s.id}/view`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ viewerId: myUid, viewerName: window.currentUser?.email || "Contact" })
+          body: JSON.stringify({ viewerId: myUid, viewerName: "Contact" })
         });
       }
 
@@ -5384,9 +5423,9 @@ boot();
     };
     showSlide(0);
   }
-
-  if (window.socket) window.socket.on("status:new", loadStatuses);
-  setTimeout(loadStatuses, 1200);
+  if (typeof socket !== "undefined") socket.on("status:new", loadStatuses);
+  loadStatuses();
+  setTimeout(loadStatuses, 2000);
 })();
 </script>
   <div id="status-viewer-modal">
