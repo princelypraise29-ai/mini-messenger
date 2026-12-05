@@ -532,35 +532,106 @@ body.ss-blurred #app,body.ss-blurred #profile-modal,body.ss-blurred #media-light
 @media(max-width:520px){
   .tune-grid{grid-template-columns:1fr}
 }
-/* === PATCH 1: 1-CLICK LIGHT/DARK MODE, ACCENT THEMES & DRAMATIC MOTION === */
+/* === PATCH 1: UNIVERSAL 1-CLICK LIGHT/DARK MODE & DRAMATIC MOTION === */
 body.light-mode {
+  background: #e5e7eb !important;
+  color: #0f172a !important;
   --bg-oled: #e5e7eb;
   --bg-app: #ffffff;
   --bg-sidebar: #f8fafc;
   --bg-stage: #efeae2;
-  --bg-bar: rgba(255, 255, 255, 0.9);
+  --bg-bar: rgba(255, 255, 255, 0.92);
   --bg-input: #f1f5f9;
-  --border: rgba(0, 0, 0, 0.08);
+  --border: rgba(0, 0, 0, 0.1);
   --bubble-out: linear-gradient(145deg, #25d366 0%, #128c7e 100%);
   --bubble-in: #ffffff;
   --text: #0f172a;
   --muted: #64748b;
 }
-body.light-mode #sidebar { background: #f8fafc; }
-body.light-mode #chat-stage { background-color: #efeae2; }
-body.light-mode .theirs .bubble { background: #ffffff; color: #111827; }
-body.light-mode .theirs .bubble::after { background: #ffffff; }
-body.light-mode .mine .bubble::after { background: #128c7e; }
-body.light-mode .composer-pill { background: #f1f5f9; }
-body.light-mode .composer-pill input { color: #0f172a; }
 
+/* Override hardcoded dark backgrounds across your 4,700-line layout */
+body.light-mode #app,
+body.light-mode aside,
+body.light-mode #sidebar,
+body.light-mode .sidebar,
+body.light-mode .chat-list,
+body.light-mode #user-list {
+  background: #f8fafc !important;
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+  border-color: rgba(0, 0, 0, 0.09) !important;
+}
+
+body.light-mode main,
+body.light-mode #chat-stage,
+body.light-mode .chat-stage,
+body.light-mode #messages,
+body.light-mode .messages {
+  background-color: #efeae2 !important;
+  color: #0f172a !important;
+}
+
+body.light-mode header,
+body.light-mode .ios-nav,
+body.light-mode #chat-header,
+body.light-mode #composer,
+body.light-mode .composer,
+body.light-mode #login-screen {
+  background: rgba(255, 255, 255, 0.92) !important;
+  background-color: rgba(255, 255, 255, 0.92) !important;
+  color: #0f172a !important;
+  border-color: rgba(0, 0, 0, 0.09) !important;
+}
+
+body.light-mode input,
+body.light-mode textarea,
+body.light-mode select,
+body.light-mode .search-box,
+body.light-mode .composer-pill {
+  background: #f1f5f9 !important;
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+  border-color: rgba(0, 0, 0, 0.1) !important;
+}
+
+body.light-mode .pill-btn,
+body.light-mode .tool-icon,
+body.light-mode .hf-toggle-btn {
+  background: rgba(0, 0, 0, 0.06) !important;
+  color: #0f172a !important;
+}
+
+body.light-mode .chat-row:hover,
+body.light-mode .chat-row.active {
+  background: rgba(0, 0, 0, 0.06) !important;
+}
+
+/* Incoming vs Outgoing Bubbles in Light Mode */
+body.light-mode .theirs .bubble,
+body.light-mode .bubble.incoming {
+  background: #ffffff !important;
+  color: #111827 !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12) !important;
+}
+body.light-mode .theirs .bubble::after { background: #ffffff !important; }
+body.light-mode .mine .bubble::after { background: #128c7e !important; }
+body.light-mode .bubble-footer { color: rgba(15, 23, 42, 0.55) !important; }
+body.light-mode .mine .bubble-footer { color: rgba(255, 255, 255, 0.85) !important; }
+
+/* Accent Themes */
 body.theme-sapphire { --bubble-out: linear-gradient(145deg, #0a84ff 0%, #005bb5 100%); }
-body.theme-sapphire .mine .bubble::after { background: #005bb5; }
-body.theme-royal { --bubble-out: linear-gradient(145deg, #9333ea 0%, #581c87 100%); }
-body.theme-royal .mine .bubble::after { background: #581c87; }
-body.theme-sunset { --bubble-out: linear-gradient(145deg, #f97316 0%, #be123c 100%); }
-body.theme-sunset .mine .bubble::after { background: #be123c; }
+body.theme-sapphire .mine .bubble { background: linear-gradient(145deg, #0a84ff 0%, #005bb5 100%) !important; }
+body.theme-sapphire .mine .bubble::after { background: #005bb5 !important; }
 
+body.theme-royal { --bubble-out: linear-gradient(145deg, #9333ea 0%, #581c87 100%); }
+body.theme-royal .mine .bubble { background: linear-gradient(145deg, #9333ea 0%, #581c87 100%) !important; }
+body.theme-royal .mine .bubble::after { background: #581c87 !important; }
+
+body.theme-sunset { --bubble-out: linear-gradient(145deg, #f97316 0%, #be123c 100%); }
+body.theme-sunset .mine .bubble { background: linear-gradient(145deg, #f97316 0%, #be123c 100%) !important; }
+body.theme-sunset .mine .bubble::after { background: #be123c !important; }
+
+/* Dramatic Motion */
 @keyframes bubbleSpringIn {
   0% { opacity: 0; transform: translateY(14px) scale(0.93); filter: blur(2px); }
   70% { opacity: 1; transform: translateY(-2px) scale(1.015); filter: blur(0); }
@@ -571,13 +642,11 @@ body.theme-sunset .mine .bubble::after { background: #be123c; }
   50% { opacity: 1; transform: translateY(-28px) scale(1.35); }
   100% { opacity: 0; transform: translateY(-54px) scale(1.1); }
 }
-
 .msg-row { animation: bubbleSpringIn 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .pill-btn, .circle-action-btn, .hf-toggle-btn, .tool-icon {
-  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.25s ease, box-shadow 0.25s ease;
+  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.25s ease;
 }
 .pill-btn:active, .circle-action-btn:active, .hf-toggle-btn:active, .tool-icon:active { transform: scale(0.86); }
-.pill-btn:hover { transform: translateY(-1px) scale(1.06); }
 .floating-burst {
   position: fixed;
   pointer-events: none;
@@ -586,7 +655,6 @@ body.theme-sunset .mine .bubble::after { background: #be123c; }
   animation: floatUpFade 0.85s ease-out forwards;
 }
 #emoji-picker { max-height: 220px; overflow-y: auto; }
-
 </style>
 </head>
 <body>
