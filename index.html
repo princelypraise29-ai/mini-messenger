@@ -615,20 +615,116 @@ body.light-mode .bubble.incoming {
 }
 body.light-mode .theirs .bubble::after { background: #ffffff !important; }
 body.light-mode .mine .bubble::after { background: #128c7e !important; }
-body.light-mode .bubble-footer { color: rgba(15, 23, 42, 0.55) !important; }
-body.light-mode .mine .bubble-footer { color: rgba(255, 255, 255, 0.85) !important; }
+/* === PATCH 1: TRUE OLED DARK MODE, ACCENT THEMES & DRAMATIC MOTION === */
+body.dark-mode {
+  background: #000000 !important;
+  color: #f5f5f7 !important;
+  --bg-oled: #000000;
+  --bg-app: #080a0d;
+  --bg-sidebar: #0b0d10;
+  --bg-stage: #090b0e;
+  --bg-bar: rgba(20, 22, 28, 0.92);
+  --bg-input: #1c1f26;
+  --border: rgba(255, 255, 255, 0.09);
+  --text: #f5f5f7;
+  --muted: #8e8e93;
+}
+
+/* Deep OLED Dark Surfaces */
+body.dark-mode #app,
+body.dark-mode aside,
+body.dark-mode #sidebar,
+body.dark-mode .sidebar,
+body.dark-mode .chat-list,
+body.dark-mode #user-list,
+body.dark-mode .left-panel {
+  background: #0b0d10 !important;
+  background-color: #0b0d10 !important;
+  color: #f5f5f7 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+body.dark-mode main,
+body.dark-mode #chat-stage,
+body.dark-mode .chat-stage,
+body.dark-mode #empty-state,
+body.dark-mode .empty-state,
+body.dark-mode #messages,
+body.dark-mode .messages,
+body.dark-mode .right-panel {
+  background: #07090c !important;
+  background-color: #07090c !important;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 0) !important;
+  background-size: 22px 22px !important;
+  color: #f5f5f7 !important;
+}
+
+body.dark-mode header,
+body.dark-mode .ios-nav,
+body.dark-mode .sidebar-header,
+body.dark-mode #chat-header,
+body.dark-mode #composer,
+body.dark-mode .composer,
+body.dark-mode .modal-card,
+body.dark-mode .drawer {
+  background: rgba(18, 20, 26, 0.94) !important;
+  background-color: rgba(18, 20, 26, 0.94) !important;
+  color: #f5f5f7 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+/* Dark Inputs, Filter Pills & Buttons */
+body.dark-mode input,
+body.dark-mode textarea,
+body.dark-mode select,
+body.dark-mode .search-box,
+body.dark-mode .composer-pill {
+  background: #1c1f26 !important;
+  background-color: #1c1f26 !important;
+  color: #f5f5f7 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+body.dark-mode .pill-btn,
+body.dark-mode .tool-icon,
+body.dark-mode .filter-pill,
+body.dark-mode .tab-btn,
+body.dark-mode .hf-toggle-btn {
+  background: #1c1f26 !important;
+  color: #e2e8f0 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+body.dark-mode .chat-row,
+body.dark-mode .contact-row {
+  border-color: rgba(255, 255, 255, 0.06) !important;
+  color: #f5f5f7 !important;
+}
+body.dark-mode .chat-row:hover,
+body.dark-mode .chat-row.active {
+  background: rgba(255, 255, 255, 0.07) !important;
+}
+body.dark-mode .row-sub,
+body.dark-mode .muted,
+body.dark-mode small,
+body.dark-mode p {
+  color: #94a3b8 !important;
+}
+
+/* Incoming Bubbles in Dark Mode */
+body.dark-mode .theirs .bubble,
+body.dark-mode .bubble.incoming {
+  background: #1c1f24 !important;
+  color: #f5f5f7 !important;
+}
+body.dark-mode .theirs .bubble::after { background: #1c1f24 !important; }
 
 /* Accent Themes */
-body.theme-sapphire { --bubble-out: linear-gradient(145deg, #0a84ff 0%, #005bb5 100%); }
-body.theme-sapphire .mine .bubble { background: linear-gradient(145deg, #0a84ff 0%, #005bb5 100%) !important; }
+body.theme-sapphire .mine .bubble { background: linear-gradient(145deg, #0a84ff 0%, #005bb5 100%) !important; color: #fff !important; }
 body.theme-sapphire .mine .bubble::after { background: #005bb5 !important; }
-
-body.theme-royal { --bubble-out: linear-gradient(145deg, #9333ea 0%, #581c87 100%); }
-body.theme-royal .mine .bubble { background: linear-gradient(145deg, #9333ea 0%, #581c87 100%) !important; }
+body.theme-royal .mine .bubble { background: linear-gradient(145deg, #9333ea 0%, #581c87 100%) !important; color: #fff !important; }
 body.theme-royal .mine .bubble::after { background: #581c87 !important; }
-
-body.theme-sunset { --bubble-out: linear-gradient(145deg, #f97316 0%, #be123c 100%); }
-body.theme-sunset .mine .bubble { background: linear-gradient(145deg, #f97316 0%, #be123c 100%) !important; }
+body.theme-sunset .mine .bubble { background: linear-gradient(145deg, #f97316 0%, #be123c 100%) !important; color: #fff !important; }
 body.theme-sunset .mine .bubble::after { background: #be123c !important; }
 
 /* Dramatic Motion */
@@ -4914,10 +5010,10 @@ boot();
     setTimeout(() => el.remove(), 900);
   }
 
-  function applyAppearance() {
-    const isLight = localStorage.getItem("sm_light_mode") === "1";
-    document.body.classList.toggle("light-mode", isLight);
-    if (modeBtn) modeBtn.textContent = isLight ? "🌙" : "☀️";
+    function applyAppearance() {
+    const isDark = localStorage.getItem("sm_dark_mode") === "1";
+    document.body.classList.toggle("dark-mode", isDark);
+    if (modeBtn) modeBtn.textContent = isDark ? "☀️" : "🌙";
     THEMES.forEach((t) => t && document.body.classList.remove(t));
     if (THEMES[themeIdx]) document.body.classList.add(THEMES[themeIdx]);
   }
@@ -4925,10 +5021,10 @@ boot();
 
   if (modeBtn) {
     modeBtn.onclick = (e) => {
-      const nextLight = !document.body.classList.contains("light-mode");
-      localStorage.setItem("sm_light_mode", nextLight ? "1" : "0");
+      const nextDark = !document.body.classList.contains("dark-mode");
+      localStorage.setItem("sm_dark_mode", nextDark ? "1" : "0");
       applyAppearance();
-      spawnBurst(e.clientX, e.clientY, nextLight ? "☀️" : "🌙");
+      spawnBurst(e.clientX, e.clientY, nextDark ? "🌙" : "☀️");
     };
   }
 
