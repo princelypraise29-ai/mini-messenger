@@ -433,6 +433,82 @@ setInterval(async () => {
 }, 60 * 1000);
 
 const PORT = process.env.PORT || 3000;
+// === STATUS UPDATES API (24-HOUR EPHEMERAL STORIES) ===
+app.get('/api/statuses', async (req, res) => {
+  try {
+    const nowIso = new Date().toISOString();
+    await supabaseAdmin.from('statuses').delete().lt('expires_at', nowIso);
+
+    const { data, error } = await supabaseAdmin
+      .from('statuses')
+      .select('*')
+      .gt('expires_at', nowIso)
+      .order('created_at', { ascending: true });
+
+    if (error) return res.status(500).json({ error: error.message });
+    res.json(data || []);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/statuses', async (req, res) => {
+  try {
+    const token = req.headers.authorization?.replace('Bearer ', '');
+    if (!token) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { data: authData, error: authErr } = await supabaseAdmin.auth.getUser(token);
+    if (authErr || !authData?.user) return res.status(401).json({ error: 'Invalid session' });
+
+    const user = authData.user;
+    const { type, text_content, bg_color, media_url, user_name, user_avatar } = req.body;
+
+    const { data, error } = await supabaseAdmin
+      .from('statuses')
+      .insert([{
+        user_id: user.id,
+        user_name: user_name || user.user_metadata?.full_name || user.email?.split('@')[0] || 'User',
+        user_avatar: user_avatar || user.user_metadata?.avatar_url || '',
+        type: type || 'text',
+        text_content: text_content || '',
+        bg_color: bg_color || '#075e54',
+        media_url: media_url || ''
+      }])
+      .select()
+      .single();
+
+    if (error) return res.status(500).json({ error: error.message });
+    io.emit('status:new', data);
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/statuses/:id/view', async (req, res) => {
+  try {
+    const { viewerId, viewerName } = req.body;
+    if (!viewerId) return res.status(400).json({ error: 'Missing viewerId' });
+
+    const { data: item } = await supabaseAdmin
+      .from('statuses')
+      .select('views, user_id')
+      .eq('id', req.params.id)
+      .single();
+
+    if (!item || item.user_id === viewerId) return res.json({ ok: true });
+
+    const views = Array.isArray(item.views) ? item.views : [];
+    if (!views.some((v) => v.id === viewerId)) {
+      views.push({ id: viewerId, name: viewerName || 'User', at: new Date().toISOString() });
+      await supabaseAdmin.from('statuses').update({ views }).eq('id', req.params.id);
+    }
+    res.json({ ok: true, views });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 server.listen(PORT, () => {
   console.log(`Super Messenger server running on port ${PORT}`);
 });
