@@ -754,6 +754,90 @@ body.dark-mode .ctx-item.danger {
   animation: floatUpFade 0.85s ease-out forwards;
 }
 #emoji-picker { max-height: 220px; overflow-y: auto; }
+  /* === STATUS UPDATES STRIP & FULLSCREEN VIEWER === */
+#status-strip {
+  display: flex;
+  gap: 12px;
+  padding: 10px 14px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border, rgba(0,0,0,0.08));
+  scrollbar-width: none;
+}
+#status-strip::-webkit-scrollbar { display: none; }
+.status-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 62px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.status-ring {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  padding: 2.5px;
+  background: linear-gradient(135deg, #25d366, #38bdf8);
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.status-ring.seen { background: #94a3b8; }
+.status-ring.add-mine { background: transparent; border: 2px dashed #25d366; }
+.status-ring img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.status-add-badge {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #25d366;
+  color: #000;
+  font-weight: 800;
+  font-size: 14px;
+  display: grid;
+  place-items: center;
+}
+.status-label {
+  font-size: 11px;
+  max-width: 62px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#status-viewer-modal, #status-creator-modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  background: #000;
+  color: #fff;
+  flex-direction: column;
+}
+.sv-progress-row { display: flex; gap: 4px; padding: 12px 14px 6px; }
+.sv-bar { flex: 1; height: 3px; border-radius: 2px; background: rgba(255,255,255,0.28); overflow: hidden; }
+.sv-bar-fill { height: 100%; width: 0%; background: #fff; transition: width 0.1s linear; }
+.sv-header { display: flex; align-items: center; justify-content: space-between; padding: 6px 14px; }
+.sv-stage { flex: 1; display: grid; place-items: center; padding: 20px; text-align: center; overflow: hidden; }
+.sv-text-card {
+  width: 100%;
+  height: 100%;
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  padding: 28px;
+  font-size: 24px;
+  font-weight: 700;
+}
+.sv-stage img, .sv-stage video { max-width: 100%; max-height: 72vh; border-radius: 14px; }
+
 </style>
 </head>
 <body>
@@ -890,6 +974,7 @@ body.dark-mode .ctx-item.danger {
       <svg class="ui-ico sm"><use href="#ico-pin"/></svg>
       <button type="button" id="cycle-pinned-chat-btn" style="flex:1;min-width:0;background:none;border:0;text-align:left;color:var(--text);font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Pinned Chats</button>
     </div>
+    <div id="status-strip"></div>
     <div id="user-list"></div>
   </aside>
 
@@ -5072,6 +5157,269 @@ boot();
     });
   }
 })();
+  /* === STATUS UPDATES ENGINE (SUPABASE + CLOUDINARY + SOCKET.IO) === */
+(() => {
+  const strip = document.getElementById("status-strip");
+  const viewerModal = document.getElementById("status-viewer-modal");
+  const creatorModal = document.getElementById("status-creator-modal");
+  if (!strip || !viewerModal || !creatorModal) return;
+
+  const BG_COLORS = ["#075e54", "#0a84ff", "#7e22ce", "#be123c", "#d97706", "#1e293b"];
+  let colorIdx = 0;
+  let allStatuses = [];
+  let selectedFile = null;
+  let viewerTimer = null;
+
+  async function getAuthSession() {
+    if (window.supabaseClient) {
+      const { data } = await window.supabaseClient.auth.getSession();
+      return data?.session || null;
+    }
+    return null;
+  }
+
+  async function loadStatuses() {
+    try {
+      const res = await fetch("/api/statuses");
+      allStatuses = await res.json();
+      renderStatusStrip();
+    } catch (_) {}
+  }
+
+  function renderStatusStrip() {
+    const myUid = window.currentUser?.id || window.me?.id || window.me?.uid || "";
+    const myAvatar = window.currentUser?.user_metadata?.avatar_url || window.me?.photoURL || "";
+    const grouped = new Map();
+
+    allStatuses.forEach((s) => {
+      if (!grouped.has(s.user_id)) grouped.set(s.user_id, []);
+      grouped.get(s.user_id).push(s);
+    });
+
+    strip.innerHTML = "";
+
+    // 1. "My Status" button
+    const myItems = grouped.get(myUid) || [];
+    const myDiv = document.createElement("div");
+    myDiv.className = "status-item";
+    myDiv.innerHTML = `
+      <div class="status-ring ${myItems.length ? "" : "add-mine"}">
+        <img src="${myAvatar || "https://ui-avatars.com"}" />
+        <span class="status-add-badge">+</span>
+      </div>
+      <span class="status-label">My Status</span>
+    `;
+    myDiv.onclick = () => {
+      if (myItems.length) openStatusViewer(myItems, myUid);
+      else openStatusCreator();
+    };
+    myDiv.querySelector(".status-add-badge").onclick = (e) => {
+      e.stopPropagation();
+      openStatusCreator();
+    };
+    strip.appendChild(myDiv);
+
+    // 2. Contacts' Statuses
+    grouped.forEach((items, uid) => {
+      if (uid === myUid) return;
+      const latest = items[items.length - 1];
+      const allSeen = items.every((it) => Array.isArray(it.views) && it.views.some((v) => v.id === myUid));
+      const el = document.createElement("div");
+      el.className = "status-item";
+      el.innerHTML = `
+        <div class="status-ring ${allSeen ? "seen" : ""}">
+          <img src="${latest.user_avatar || "https://ui-avatars.com" + encodeURIComponent(latest.user_name || "U")}" />
+        </div>
+        <span class="status-label">${latest.user_name || "User"}</span>
+      `;
+      el.onclick = () => openStatusViewer(items, myUid);
+      strip.appendChild(el);
+    });
+  }
+
+  function openStatusCreator() {
+    selectedFile = null;
+    document.getElementById("sc-text-input").style.display = "block";
+    document.getElementById("sc-text-input").value = "";
+    const oldPrev = document.getElementById("sc-media-prev");
+    if (oldPrev) oldPrev.remove();
+    creatorModal.style.display = "flex";
+  }
+
+  document.getElementById("sc-close-btn").onclick = () => { creatorModal.style.display = "none"; };
+  document.getElementById("sc-color-btn").onclick = () => {
+    colorIdx = (colorIdx + 1) % BG_COLORS.length;
+    document.getElementById("sc-preview-box").style.background = BG_COLORS[colorIdx];
+  };
+  document.getElementById("sc-media-btn").onclick = () => document.getElementById("sc-file-input").click();
+
+  document.getElementById("sc-file-input").onchange = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    selectedFile = file;
+    document.getElementById("sc-text-input").style.display = "none";
+    const box = document.getElementById("sc-preview-box");
+    const oldPrev = document.getElementById("sc-media-prev");
+    if (oldPrev) oldPrev.remove();
+
+    const url = URL.createObjectURL(file);
+    let el;
+    if (file.type.startsWith("video/")) {
+      el = document.createElement("video");
+      el.controls = true;
+    } else if (file.type.startsWith("audio/")) {
+      el = document.createElement("audio");
+      el.controls = true;
+    } else {
+      el = document.createElement("img");
+    }
+    el.id = "sc-media-prev";
+    el.src = url;
+    box.appendChild(el);
+  };
+
+  document.getElementById("sc-post-btn").onclick = async () => {
+    const session = await getAuthSession();
+    const token = session?.access_token;
+    if (!token) return alert("Please sign in first.");
+
+    const postBtn = document.getElementById("sc-post-btn");
+    postBtn.disabled = true;
+    postBtn.textContent = "Posting...";
+
+    try {
+      let type = "text";
+      let media_url = "";
+      const text_content = document.getElementById("sc-text-input").value.trim();
+
+      if (selectedFile) {
+        const fd = new FormData();
+        fd.append("media", selectedFile);
+        const upRes = await fetch("/api/upload", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+          body: fd
+        });
+        const upData = await upRes.json();
+        media_url = upData.url || upData.mediaUrl || upData.secure_url || "";
+        type = selectedFile.type.startsWith("video/") ? "video" : selectedFile.type.startsWith("audio/") ? "audio" : "image";
+      } else if (!text_content) {
+        postBtn.disabled = false;
+        postBtn.textContent = "Post ➤";
+        return;
+      }
+
+      await fetch("/api/statuses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ type, text_content, bg_color: BG_COLORS[colorIdx], media_url })
+      });
+
+      creatorModal.style.display = "none";
+      await loadStatuses();
+    } finally {
+      postBtn.disabled = false;
+      postBtn.textContent = "Post ➤";
+    }
+  };
+
+  function openStatusViewer(items, myUid) {
+    let idx = 0;
+    const barsEl = document.getElementById("sv-bars");
+    const stageEl = document.getElementById("sv-stage");
+    const footerEl = document.getElementById("sv-views-footer");
+    viewerModal.style.display = "flex";
+
+    function showSlide(i) {
+      clearInterval(viewerTimer);
+      if (i >= items.length) {
+        viewerModal.style.display = "none";
+        loadStatuses();
+        return;
+      }
+      const s = items[i];
+      document.getElementById("sv-name").textContent = s.user_name || "User";
+      document.getElementById("sv-avatar").src = s.user_avatar || "https://ui-avatars.com";
+      document.getElementById("sv-time").textContent = new Date(s.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+      barsEl.innerHTML = items.map((_, bIdx) => `<div class="sv-bar"><div class="sv-bar-fill" style="width:${bIdx < i ? 100 : 0}%"></div></div>`).join("");
+      stageEl.innerHTML = "";
+
+      if (s.type === "image") {
+        stageEl.innerHTML = `<img src="${s.media_url}" />`;
+      } else if (s.type === "video") {
+        stageEl.innerHTML = `<video src="${s.media_url}" autoplay playsinline controls></video>`;
+      } else if (s.type === "audio") {
+        stageEl.innerHTML = `<div style="padding:30px;"><h3>🎤 Audio Status</h3><audio src="${s.media_url}" autoplay controls></audio></div>`;
+      } else {
+        stageEl.innerHTML = `<div class="sv-text-card" style="background:${s.bg_color || "#075e54"}">${s.text_content}</div>`;
+      }
+
+      if (s.user_id === myUid) {
+        const count = Array.isArray(s.views) ? s.views.length : 0;
+        footerEl.textContent = `👁 Viewed by ${count} ${count === 1 ? "person" : "people"}`;
+      } else {
+        footerEl.textContent = "Tap to advance";
+        fetch(`/api/statuses/${s.id}/view`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ viewerId: myUid, viewerName: window.currentUser?.email || "Contact" })
+        });
+      }
+
+      const fill = barsEl.querySelectorAll(".sv-bar-fill")[i];
+      let pct = 0;
+      viewerTimer = setInterval(() => {
+        pct += 2;
+        if (fill) fill.style.width = `${pct}%`;
+        if (pct >= 100) showSlide(i + 1);
+      }, 100);
+    }
+
+    stageEl.onclick = () => showSlide(idx + 1);
+    document.getElementById("sv-close-btn").onclick = () => {
+      clearInterval(viewerTimer);
+      viewerModal.style.display = "none";
+      loadStatuses();
+    };
+    showSlide(0);
+  }
+
+  if (window.socket) window.socket.on("status:new", loadStatuses);
+  setTimeout(loadStatuses, 1200);
+})();
 </script>
+  <div id="status-viewer-modal">
+  <div class="sv-progress-row" id="sv-bars"></div>
+  <div class="sv-header">
+    <div style="display:flex;align-items:center;gap:10px;">
+      <img id="sv-avatar" style="width:36px;height:36px;border-radius:50%;object-fit:cover;" />
+      <div>
+        <div id="sv-name" style="font-weight:600;font-size:14px;">User</div>
+        <div id="sv-time" style="font-size:11px;opacity:0.75;">Just now</div>
+      </div>
+    </div>
+    <button type="button" id="sv-close-btn" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;">✕</button>
+  </div>
+  <div class="sv-stage" id="sv-stage"></div>
+  <div id="sv-views-footer" style="padding:12px 16px;text-align:center;font-size:13px;opacity:0.85;"></div>
+</div>
+
+<div id="status-creator-modal">
+  <div class="sv-header" style="padding:14px 16px;border-bottom:1px solid rgba(255,255,255,0.12);">
+    <button type="button" id="sc-close-btn" style="background:none;border:none;color:#fff;font-size:16px;cursor:pointer;">✕ Cancel</button>
+    <strong>New Status (24h)</strong>
+    <button type="button" id="sc-post-btn" style="background:#25d366;color:#000;border:none;padding:6px 14px;border-radius:14px;font-weight:700;cursor:pointer;">Post ➤</button>
+  </div>
+  <div class="sv-stage" id="sc-preview-box" style="background:#075e54;">
+    <textarea id="sc-text-input" placeholder="Type a status update..." style="width:90%;height:180px;background:transparent;border:none;color:#fff;font-size:24px;font-weight:700;text-align:center;outline:none;resize:none;"></textarea>
+  </div>
+  <div style="padding:14px;display:flex;justify-content:center;gap:10px;background:#111;">
+    <button type="button" id="sc-color-btn" class="chip">🎨 Color</button>
+    <button type="button" id="sc-media-btn" class="chip">📷 Photo / Video / Audio</button>
+    <input type="file" id="sc-file-input" accept="image/*,video/*,audio/*" hidden />
+  </div>
+</div>
+
 </body>
 </html>
