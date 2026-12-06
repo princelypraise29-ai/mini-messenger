@@ -19,6 +19,10 @@ window.addEventListener("DOMContentLoaded", () => {
       transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.2s;
     }
     .ss-quick-pill:hover { transform: translateY(-2px); border-color: var(--accent); }
+    .ss-quick-pill svg { width: 20px; height: 20px; stroke: var(--accent); fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 6px var(--accent-soft)); transition: transform 0.2s ease; }
+    .ss-quick-pill:hover svg { transform: scale(1.14); }
+    .ss-hero-badge { width: 34px; height: 34px; border-radius: 12px; background: var(--out); border: 1px solid var(--out-border); display: grid; place-items: center; flex-shrink: 0; }
+    .ss-hero-badge svg { width: 18px; height: 18px; stroke: var(--accent); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     .ss-story-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
     .ss-story-card {
       position: relative; height: 168px; border-radius: 20px; overflow: hidden;
@@ -527,22 +531,26 @@ window.addEventListener("DOMContentLoaded", () => {
     const myItems = grouped.get(myUid) || [];
     const fallback = "https://ui-avatars.com";
 
-    panels.status.innerHTML = `
+       panels.status.innerHTML = `
       <div class="ss-hub-hero">
-        <div>
-          <div style="font-weight:800;font-size:16px;">✨ Super Status</div>
-          <div style="font-size:11.5px;color:var(--muted);">24h Interactive Stories, Polls &amp; Voice</div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div class="ss-hero-badge"><svg viewBox="0 0 24 24"><path d="M12 2 21 9.5 12 22 3 9.5 12 2z"/><path d="M3 9.5h18"/></svg></div>
+          <div>
+            <div style="font-weight:800;font-size:15.5px;">Super Status</div>
+            <div style="font-size:11.5px;color:var(--muted);">24h Interactive Stories, Polls &amp; Voice</div>
+          </div>
         </div>
         <button type="button" id="ss-hero-create" class="primary-btn" style="border-radius:999px;padding:8px 14px;font-size:12.5px;">+ Create</button>
       </div>
       <div class="ss-mode-pills">
-        <button type="button" class="ss-quick-pill" id="ss-qp-text"><span>✍️</span>Text</button>
-        <button type="button" class="ss-quick-pill" id="ss-qp-cam"><span>📷</span>Camera</button>
-        <button type="button" class="ss-quick-pill" id="ss-qp-upload"><span>🖼️</span>Gallery</button>
-        <button type="button" class="ss-quick-pill" id="ss-qp-voice"><span>🎤</span>Voice</button>
+        <button type="button" class="ss-quick-pill" id="ss-qp-text"><svg viewBox="0 0 24 24"><path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/></svg>Text</button>
+        <button type="button" class="ss-quick-pill" id="ss-qp-cam"><svg viewBox="0 0 24 24"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H8l1.2-2h5.6L16 6h1.5A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5v-8z"/><circle cx="12" cy="12.5" r="3.2"/></svg>Camera</button>
+        <button type="button" class="ss-quick-pill" id="ss-qp-upload"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-5-5L5 20"/></svg>Gallery</button>
+        <button type="button" class="ss-quick-pill" id="ss-qp-voice"><svg viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21m-3.5 0h7"/></svg>Voice</button>
       </div>
       <div class="ss-story-grid" id="ss-cards-grid"></div>
     `;
+
 
     $("ss-hero-create").onclick = () => openStudio("text");
     $("ss-qp-text").onclick = () => openStudio("text");
