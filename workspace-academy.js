@@ -219,6 +219,19 @@ window.addEventListener("DOMContentLoaded", () => {
     return ["owner", "admin", "instructor"].includes(grp?.myRole);
   }
 
+   function getStoredUserId() {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith("sb-") && k.endsWith("-auth-token")) {
+        try {
+          const p = JSON.parse(localStorage.getItem(k));
+          if (p?.user?.id) return p.user.id;
+        } catch (_) {}
+      }
+    }
+    return window.me?.id || "";
+  }
+
   async function syncBackendGroups() {
     try {
       const list = await window.api("/api/groups");
@@ -247,8 +260,45 @@ window.addEventListener("DOMContentLoaded", () => {
     } catch (_) {}
   }
 
-  // Intercept openGroupChat when user clicks a real backend group in the sidebar
+  // Intercept openGroupChat for BOTH new backend groups AND older localStorage groups
   const origOpenGroupChat = window.openGroupChat;
+  window.openGroupChat = async function (groupObj) {
+    if (groupObj && groupObj._backendGroup) {
+      openBackendGroup(groupObj._backendGroup);
+      return;
+    }
+    // Auto-migrate older localStorage group to Supabase on first click so Sections work!
+    if (groupObj && groupObj.id) {
+      try {
+        const created = await window.api("/api/groups", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: groupObj.name,
+            description: groupObj.description || "",
+            is_academy: true,
+            learning_mode: "sequential",
+            slow_mode: Number(groupObj.slowMode || 0),
+            memberIds: groupObj.members || []
+          })
+        });
+        // Remove old local copy so there's no duplicate
+        const idx = userGroups.findIndex(x => x.id === groupObj.id && !x._backendGroup);
+        if (idx >= 0) {
+          userGroups.splice(idx, 1);
+          localStorage.setItem("sm_groups", JSON.stringify(userGroups.filter(x => !x._backendGroup)));
+        }
+        await syncBackendGroups();
+        const fresh = backendGroups.find(g => g.id === created.id) || created;
+        openBackendGroup(fresh);
+        return;
+      } catch (err) {
+        console.warn("Group migration fallback:", err.message);
+      }
+    }
+    if (typeof origOpenGroupChat === "function") origOpenGroupChat(groupObj);
+  };
+
   window.openGroupChat = function (groupObj) {
     if (groupObj && groupObj._backendGroup) {
       openBackendGroup(groupObj._backendGroup);
@@ -489,13 +539,14 @@ window.addEventListener("DOMContentLoaded", () => {
     if (typeof origSendText === "function") return origSendText(customText, forcedMsgType);
   };
 
-  // Sync backend groups shortly after login
+   // Sync backend groups shortly after login
   const pollLogin = setInterval(() => {
-    if (window.me?.id) {
+    const uid = getStoredUserId();
+    if (uid) {
       clearInterval(pollLogin);
       syncBackendGroups();
       if (typeof socket !== "undefined" && socket) {
-        socket.on(`group:refresh:${window.me.id}`, syncBackendGroups);
+        socket.on(`group:refresh:${uid}`, syncBackendGroups);
       }
     }
   }, 800);
