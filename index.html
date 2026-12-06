@@ -5341,188 +5341,96 @@ boot();
     });
   }
 })();
- /* === GLASS BOTTOM NAV & STATUS TAB ENGINE (PART 2) === */
-window.SM_STATUS = (() => {
-  if (!window.SM_NAV) return;
-  const { panels } = window.SM_NAV;
-  const BG_COLORS = ["#075e54", "#0a84ff", "#7e22ce", "#be123c", "#d97706", "#1e293b"];
-  let colorIdx = 0;
-  let allStatuses = [];
-  let selectedFile = null;
-  let viewerTimer = null;
+ /* === GLASS BOTTOM NAV & MULTI-TAB ENGINE (PART 1) === */
+window.SM_NAV = (() => {
+  // Find your left chat column reliably
+  const pinnedBar = document.getElementById("pinned-chats-bar");
+  const searchBox = document.querySelector("input[placeholder*='Search']");
+  const sidebar =
+    document.getElementById("sidebar") ||
+    (pinnedBar && pinnedBar.parentElement) ||
+    (searchBox && searchBox.closest("aside, div[class*='side'], div[class*='left'], div")) ||
+    document.body;
 
-  panels.call.innerHTML = `<h3 style="margin:0 0 8px;">📞 Calls</h3><p style="font-size:13px;opacity:0.75;">Select any contact in Chat to start a Voice or Video call.</p><button type="button" class="chip active" style="margin-top:8px;" onclick="window.SM_NAV.switchTab('chat')">Go to Chats →</button>`;
-  panels.universe.innerHTML = `<h3 style="margin:0 0 8px;">🌌 Discover Universe</h3><p style="font-size:13px;opacity:0.75;">Explore public Channels, Communities, and AI-Powered Academies.</p>`;
-  panels.tools.innerHTML = `<h3 style="margin:0 0 10px;">🧰 Super Tools</h3><div style="display:flex;flex-direction:column;gap:8px;"><button type="button" class="chip" onclick="document.getElementById('mode-btn')?.click()">🌓 Light / Dark Mode</button><button type="button" class="chip" onclick="document.getElementById('theme-btn')?.click()">🎨 Cycle Theme Color</button></div>`;
-
-  function getAuth() {
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k && k.startsWith("sb-") && k.endsWith("-auth-token")) {
-        try {
-          const p = JSON.parse(localStorage.getItem(k));
-          if (p && p.access_token) return { token: p.access_token, user: p.user };
-        } catch (e) {}
-      }
+  // Keep contact names & headings bright in Dark Mode
+  const fixTextStyle = document.createElement("style");
+  fixTextStyle.textContent = `
+    body.dark-mode h1, body.dark-mode h2, body.dark-mode h3,
+    body.dark-mode .row-name, body.dark-mode .chat-name, body.dark-mode .contact-name,
+    body.dark-mode [class*="name"], body.dark-mode [class*="title"] {
+      color: #f8fafc !important;
     }
-    return { token: null, user: null };
-  }
+  `;
+  document.head.appendChild(fixTextStyle);
 
-  async function load() {
-    const auth = getAuth();
-    try {
-      const res = await fetch("/api/statuses");
-      if (res.ok) allStatuses = await res.json();
-    } catch (e) {}
-    renderTab(auth.user);
-  }
+  const chatChildren = [...sidebar.children].filter(
+    (el, idx) => idx > 1 && el.id !== "glass-bottom-nav" && !el.classList.contains("sidebar-tab-panel")
+  );
 
-  function renderTab(myUser) {
-    const myUid = myUser ? myUser.id : "";
-    const grouped = new Map();
-    allStatuses.forEach((s) => {
-      if (!grouped.has(s.user_id)) grouped.set(s.user_id, []);
-      grouped.get(s.user_id).push(s);
-    });
+  const panels = {};
+  ["status", "call", "universe", "tools"].forEach((key) => {
+    const div = document.createElement("div");
+    div.id = `tab-panel-${key}`;
+    div.className = "sidebar-tab-panel";
+    sidebar.appendChild(div);
+    panels[key] = div;
+  });
 
-    const myItems = grouped.get(myUid) || [];
-    const fallbackPic = "https://ui-avatars.com";
-    panels.status.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
-        <h3 style="margin:0;">⭕ Status (24h)</h3>
-        <button type="button" id="tab-add-status-btn" style="background:#25d366;color:#000;border:none;padding:6px 12px;border-radius:14px;font-weight:700;cursor:pointer;">+ Add</button>
+  const oldNav = document.getElementById("glass-bottom-nav");
+  if (oldNav) oldNav.remove();
+
+  const nav = document.createElement("div");
+  nav.id = "glass-bottom-nav";
+  nav.style.cssText = "position:fixed; bottom:14px; left:14px; width:310px; z-index:9999;";
+
+  const ICONS = {
+    chat: `<svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
+    status: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke-dasharray="14 5"/><circle cx="12" cy="12" r="4"/></svg>`,
+    call: `<svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`,
+    universe: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>`,
+    tools: `<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>`
+  };
+
+  const TABS = [
+    { id: "chat", label: "Chat" },
+    { id: "status", label: "Status", dot: true },
+    { id: "call", label: "Call" },
+    { id: "universe", label: "Discover Universe" },
+    { id: "tools", label: "Tools", dot: true }
+  ];
+
+  TABS.forEach((t) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "glass-nav-btn" + (t.id === "chat" ? " active" : "");
+    btn.dataset.tab = t.id;
+    btn.innerHTML = `
+      <div class="glass-nav-pill">
+        ${ICONS[t.id]}
+        ${t.dot ? `<span class="glass-nav-dot show" id="nav-dot-${t.id}"></span>` : ""}
       </div>
-      <div id="my-status-card" class="chat-row" style="border-radius:14px;margin-bottom:10px;">
-        <div class="status-ring ${myItems.length ? "" : "add-mine"}">
-          <img src="${(myUser && myUser.user_metadata && myUser.user_metadata.avatar_url) || fallbackPic}" />
-          <span class="status-add-badge">+</span>
-        </div>
-        <div class="row-info">
-          <div class="row-name">My Status</div>
-          <div class="row-sub">${myItems.length ? myItems.length + " update(s) • Tap to view" : "Tap to post text, photo, video or audio"}</div>
-        </div>
-      </div>
-      <div id="contacts-status-list"></div>
+      <span class="glass-nav-label">${t.label}</span>
     `;
+    btn.onclick = () => switchTab(t.id);
+    nav.appendChild(btn);
+  });
 
-    document.getElementById("tab-add-status-btn").onclick = openCreator;
-    document.getElementById("my-status-card").onclick = () => (myItems.length ? openViewer(myItems, myUid) : openCreator());
+  document.body.appendChild(nav);
 
-    const listEl = document.getElementById("contacts-status-list");
-    grouped.forEach((items, uid) => {
-      if (uid === myUid) return;
-      const latest = items[items.length - 1];
-      const row = document.createElement("div");
-      row.className = "chat-row";
-      row.innerHTML = `
-        <div class="status-ring"><img src="${latest.user_avatar || fallbackPic}" /></div>
-        <div class="row-info">
-          <div class="row-name">${latest.user_name || "User"}</div>
-          <div class="row-sub">${items.length} update(s)</div>
-        </div>
-      `;
-      row.onclick = () => openViewer(items, myUid);
-      listEl.appendChild(row);
-    });
+  function switchTab(tabId) {
+    nav.querySelectorAll(".glass-nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabId));
+    const dot = document.getElementById(`nav-dot-${tabId}`);
+    if (dot) dot.classList.remove("show");
+
+    const isChat = tabId === "chat";
+    chatChildren.forEach((el) => { el.style.display = isChat ? "" : "none"; });
+    Object.entries(panels).forEach(([k, p]) => p.classList.toggle("active", k === tabId));
+    if (tabId === "status" && window.SM_STATUS) window.SM_STATUS.load();
   }
 
-  function openCreator() {
-    const modal = document.getElementById("status-creator-modal");
-    if (!modal) return;
-    selectedFile = null;
-    document.getElementById("sc-text-input").style.display = "block";
-    document.getElementById("sc-text-input").value = "";
-    const old = document.getElementById("sc-media-prev");
-    if (old) old.remove();
-    modal.style.display = "flex";
-  }
-
-  function openViewer(items, myUid) {
-    const modal = document.getElementById("status-viewer-modal");
-    if (!modal) return;
-    let idx = 0;
-    const stageEl = document.getElementById("sv-stage");
-    const footerEl = document.getElementById("sv-views-footer");
-    modal.style.display = "flex";
-
-    function show(i) {
-      idx = i;
-      clearInterval(viewerTimer);
-      if (i >= items.length) { modal.style.display = "none"; load(); return; }
-      const s = items[i];
-      document.getElementById("sv-name").textContent = s.user_name || "User";
-      document.getElementById("sv-avatar").src = s.user_avatar || "https://ui-avatars.com";
-      document.getElementById("sv-time").textContent = new Date(s.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-      stageEl.innerHTML = s.type === "image" ? `<img src="${s.media_url}" />`
-        : s.type === "video" ? `<video src="${s.media_url}" autoplay playsinline controls></video>`
-        : s.type === "audio" ? `<audio src="${s.media_url}" autoplay controls></audio>`
-        : `<div class="sv-text-card" style="background:${s.bg_color || "#075e54"}">${s.text_content}</div>`;
-      footerEl.textContent = s.user_id === myUid ? `👁 Viewed by ${(s.views || []).length}` : "Tap to advance";
-      viewerTimer = setTimeout(() => show(i + 1), 5000);
-    }
-    stageEl.onclick = () => show(idx + 1);
-    document.getElementById("sv-close-btn").onclick = () => { clearTimeout(viewerTimer); modal.style.display = "none"; load(); };
-    show(0);
-  }
-
-  const scClose = document.getElementById("sc-close-btn");
-  if (scClose) scClose.onclick = () => { document.getElementById("status-creator-modal").style.display = "none"; };
-  const scColor = document.getElementById("sc-color-btn");
-  if (scColor) scColor.onclick = () => { colorIdx = (colorIdx + 1) % BG_COLORS.length; document.getElementById("sc-preview-box").style.background = BG_COLORS[colorIdx]; };
-  const scMedia = document.getElementById("sc-media-btn");
-  if (scMedia) scMedia.onclick = () => document.getElementById("sc-file-input").click();
-  const scFile = document.getElementById("sc-file-input");
-  if (scFile) scFile.onchange = (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    selectedFile = file;
-    document.getElementById("sc-text-input").style.display = "none";
-    const box = document.getElementById("sc-preview-box");
-    const old = document.getElementById("sc-media-prev");
-    if (old) old.remove();
-    const el = document.createElement(file.type.startsWith("video/") ? "video" : file.type.startsWith("audio/") ? "audio" : "img");
-    el.id = "sc-media-prev";
-    if (el.tagName !== "IMG") el.controls = true;
-    el.src = URL.createObjectURL(file);
-    box.appendChild(el);
-  };
-
-  const scPost = document.getElementById("sc-post-btn");
-  if (scPost) scPost.onclick = async () => {
-    const auth = getAuth();
-    if (!auth.token) return alert("Please sign in first.");
-    scPost.disabled = true;
-    scPost.textContent = "Posting...";
-    try {
-      let type = "text", media_url = "";
-      const text_content = document.getElementById("sc-text-input").value.trim();
-      if (selectedFile) {
-        const fd = new FormData();
-        fd.append("media", selectedFile);
-        const upRes = await fetch("/api/upload", { method: "POST", headers: { Authorization: "Bearer " + auth.token }, body: fd });
-        const up = await upRes.json();
-        media_url = up.url || up.mediaUrl || up.secure_url || "";
-        type = selectedFile.type.startsWith("video/") ? "video" : selectedFile.type.startsWith("audio/") ? "audio" : "image";
-      } else if (!text_content) return;
-
-      const uName = (auth.user && auth.user.user_metadata && auth.user.user_metadata.full_name) || "User";
-      const uPic = (auth.user && auth.user.user_metadata && auth.user.user_metadata.avatar_url) || "";
-      await fetch("/api/statuses", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + auth.token },
-        body: JSON.stringify({ type, text_content, bg_color: BG_COLORS[colorIdx], media_url, user_name: uName, user_avatar: uPic })
-      });
-      document.getElementById("status-creator-modal").style.display = "none";
-      await load();
-    } finally {
-      scPost.disabled = false;
-      scPost.textContent = "Post ➤";
-    }
-  };
-
-  if (typeof socket !== "undefined") socket.on("status:new", load);
-  return { load };
+  return { panels, switchTab };
 })();
+
 
 </script>
   <div id="status-viewer-modal">
