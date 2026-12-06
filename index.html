@@ -532,496 +532,167 @@ body.ss-blurred #app,body.ss-blurred #profile-modal,body.ss-blurred #media-light
 @media(max-width:520px){
   .tune-grid{grid-template-columns:1fr}
 }
-/* === PATCH 1: THEME-TINTED DARK MODE, HIGHLIGHT MENU & DRAMATIC MOTION === */
+/* === CLEAN DARK MODE (PRESERVING YOUR THEME COLORS) & FLOATING GLASS DOCK === */
 body.dark-mode {
-  --dm-bg: #0f171a;
-  --dm-sidebar: #131d21;
-  --dm-surface: #1a272c;
-  --dm-elevated: #223238;
-  --dm-border: rgba(255, 255, 255, 0.1);
-  --dm-glow: rgba(37, 211, 102, 0.14);
-  background: var(--dm-bg) !important;
-  color: #f1f5f9 !important;
+  --bg: #0f161b;
+  --panel: rgba(20, 29, 36, 0.94);
+  --bar: rgba(18, 26, 33, 0.92);
+  --border: rgba(255, 255, 255, 0.09);
+  --hairline: rgba(255, 255, 255, 0.08);
+  --in: linear-gradient(135deg, rgba(32, 44, 54, 0.92), rgba(26, 37, 46, 0.88));
+  --in-solid: rgba(30, 42, 52, 0.92);
+  --in-border: rgba(255, 255, 255, 0.1);
+  --in-text: #f1f5f9;
+  --out-text: #ffffff;
+  --text: #f8fafc;
+  --muted: #94a3b8;
+  --mic-soft: rgba(248, 250, 252, 0.65);
 }
-
-/* Preserve Chosen Theme Color Inside Dark Mode */
-body.dark-mode.theme-sapphire {
-  --dm-bg: #0e1422;
-  --dm-sidebar: #121a2b;
-  --dm-surface: #19243b;
-  --dm-elevated: #21304d;
-  --dm-glow: rgba(10, 132, 255, 0.18);
-}
-body.dark-mode.theme-royal {
-  --dm-bg: #161022;
-  --dm-sidebar: #1c152b;
-  --dm-surface: #261d3a;
-  --dm-elevated: #32264c;
-  --dm-glow: rgba(147, 51, 234, 0.18);
-}
-body.dark-mode.theme-sunset {
-  --dm-bg: #1d1215;
-  --dm-sidebar: #25171b;
-  --dm-surface: #332025;
-  --dm-elevated: #422930;
-  --dm-glow: rgba(249, 115, 22, 0.18);
-}
-
-/* Main App & Sidebar Surfaces */
-body.dark-mode #app,
-body.dark-mode aside,
-body.dark-mode #sidebar,
-body.dark-mode .sidebar,
-body.dark-mode .chat-list,
-body.dark-mode #user-list,
-body.dark-mode .left-panel {
-  background: var(--dm-sidebar) !important;
-  background-color: var(--dm-sidebar) !important;
-  color: #f1f5f9 !important;
-  border-color: var(--dm-border) !important;
-}
-
-/* Chat Stage with Subtle Theme Ambient Glow */
-body.dark-mode main,
-body.dark-mode #chat-stage,
-body.dark-mode .chat-stage,
-body.dark-mode #empty-state,
-body.dark-mode .empty-state,
-body.dark-mode #messages,
-body.dark-mode .messages,
-body.dark-mode .right-panel {
-  background-color: var(--dm-bg) !important;
+body.dark-mode #chat-stage {
+  background-color: #0c1318 !important;
   background-image:
-    radial-gradient(circle at 75% 20%, var(--dm-glow), transparent 50%),
-    radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 0) !important;
-  background-size: 100% 100%, 22px 22px !important;
-  color: #f1f5f9 !important;
+    radial-gradient(circle at 20% 15%, var(--accent-soft), transparent 48%),
+    radial-gradient(circle at 82% 82%, var(--accent-soft), transparent 54%) !important;
 }
-
-/* Headers, Composer & Drawers */
-body.dark-mode header,
-body.dark-mode .ios-nav,
-body.dark-mode .sidebar-header,
-body.dark-mode #chat-header,
-body.dark-mode #composer,
-body.dark-mode .composer,
-body.dark-mode .modal-card,
-body.dark-mode .drawer {
-  background: var(--dm-sidebar) !important;
-  background-color: var(--dm-sidebar) !important;
-  color: #f1f5f9 !important;
-  border-color: var(--dm-border) !important;
-}
-
-/* Inputs, Filter Chips (Unread/Favorites/Groups) & Header Pills */
-body.dark-mode input,
-body.dark-mode textarea,
-body.dark-mode select,
-body.dark-mode .search-box,
-body.dark-mode .composer-pill {
-  background: var(--dm-surface) !important;
-  background-color: var(--dm-surface) !important;
-  color: #f1f5f9 !important;
-  border-color: var(--dm-border) !important;
-}
-
 body.dark-mode .pill-btn,
-body.dark-mode .tool-icon,
-body.dark-mode .filter-pill,
-body.dark-mode .folder-pill,
-body.dark-mode .tab-btn,
-body.dark-mode .chip,
-body.dark-mode .hf-toggle-btn,
-body.dark-mode #chat-header button,
-body.dark-mode .ios-nav button:not(.active) {
-  background: var(--dm-surface) !important;
-  color: #e2e8f0 !important;
-  border-color: var(--dm-border) !important;
-}
-
-body.dark-mode .chat-row,
-body.dark-mode .contact-row {
-  border-color: rgba(255, 255, 255, 0.06) !important;
+body.dark-mode .search-box,
+body.dark-mode .seg-chip:not(.active),
+body.dark-mode .composer-pill,
+body.dark-mode .header-toggle-pill:not(.active),
+body.dark-mode .modal-card,
+body.dark-mode .modal-head,
+body.dark-mode .sticky-tabs-bar,
+body.dark-mode .media-sub-bar,
+body.dark-mode .setting-tile,
+body.dark-mode .field-input,
+body.dark-mode .field-textarea,
+body.dark-mode .field-select,
+body.dark-mode .secondary-btn,
+body.dark-mode .ctx-react-strip,
+body.dark-mode .ctx-menu-card,
+body.dark-mode #pinned-chats-bar,
+body.dark-mode #pinned-banner,
+body.dark-mode #reply-bar,
+body.dark-mode #vn-preview-bar,
+body.dark-mode #attach-menu,
+body.dark-mode #emoji-choice-bar,
+body.dark-mode #media-drawer,
+body.dark-mode .doc-card,
+body.dark-mode .quoted-box,
+body.dark-mode .reaction-pill {
+  background: #1a2630 !important;
   color: #f1f5f9 !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
 }
-body.dark-mode .chat-row:hover,
-body.dark-mode .chat-row.active {
-  background: var(--dm-surface) !important;
+body.dark-mode #context-backdrop {
+  background: rgba(8, 13, 18, 0.72) !important;
 }
-body.dark-mode .row-sub,
-body.dark-mode .muted,
-body.dark-mode small {
-  color: #94a3b8 !important;
-}
-
-/* Incoming & Outgoing Bubbles in Dark Mode */
-body.dark-mode .theirs .bubble,
-body.dark-mode .bubble.incoming {
-  background: var(--dm-surface) !important;
+body.dark-mode .chat-row:hover { background: rgba(255, 255, 255, 0.06) !important; }
+body.dark-mode .row-name,
+body.dark-mode .header-name,
+body.dark-mode .large-title,
+body.dark-mode #empty-state strong,
+body.dark-mode #cycle-pinned-chat-btn {
   color: #f8fafc !important;
-  border: 1px solid var(--dm-border) !important;
-}
-body.dark-mode .theirs .bubble::after { background: var(--dm-surface) !important; }
-
-body.dark-mode .mine .bubble,
-body.dark-mode .bubble.outgoing {
-  background: linear-gradient(145deg, #0d7a64 0%, #075949 100%) !important;
-  color: #ffffff !important;
-}
-body.dark-mode .mine .bubble::after { background: #075949 !important; }
-
-/* Accent Themes (Both Light & Dark Mode) */
-body.theme-sapphire .mine .bubble,
-body.theme-sapphire .bubble.outgoing { background: linear-gradient(145deg, #0a84ff 0%, #005bb5 100%) !important; color: #fff !important; }
-body.theme-sapphire .mine .bubble::after { background: #005bb5 !important; }
-
-body.theme-royal .mine .bubble,
-body.theme-royal .bubble.outgoing { background: linear-gradient(145deg, #9333ea 0%, #581c87 100%) !important; color: #fff !important; }
-body.theme-royal .mine .bubble::after { background: #581c87 !important; }
-
-body.theme-sunset .mine .bubble,
-body.theme-sunset .bubble.outgoing { background: linear-gradient(145deg, #f97316 0%, #be123c 100%) !important; color: #fff !important; }
-body.theme-sunset .mine .bubble::after { background: #be123c !important; }
-
-/* === FIX: HIGHLIGHT / LONG-PRESS FOCUS MENU IN DARK MODE === */
-body.dark-mode #message-focus-layer,
-body.dark-mode .focus-overlay,
-body.dark-mode .context-backdrop {
-  background: rgba(8, 12, 18, 0.72) !important;
-  backdrop-filter: blur(14px) !important;
 }
 
-body.dark-mode #message-focus-card > div,
-body.dark-mode #message-action-menu,
-body.dark-mode .reaction-bar,
-body.dark-mode .quick-reactions,
-body.dark-mode .context-menu,
-body.dark-mode .action-sheet {
-  background: var(--dm-elevated) !important;
-  background-color: var(--dm-elevated) !important;
-  color: #f8fafc !important;
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65) !important;
-}
-
-body.dark-mode #message-focus-card .focus-preview {
-  background: transparent !important;
-  border: none !important;
-  box-shadow: none !important;
-}
-
-body.dark-mode #message-action-menu button,
-body.dark-mode .message-action,
-body.dark-mode .context-menu button,
-body.dark-mode .ctx-item {
-  background: transparent !important;
-  color: #f1f5f9 !important;
-}
-
-body.dark-mode #message-action-menu button:hover,
-body.dark-mode .message-action:hover,
-body.dark-mode .ctx-item:hover {
-  background: rgba(255, 255, 255, 0.09) !important;
-}
-
-/* Keep Delete button red */
-body.dark-mode #message-action-menu button:last-child,
-body.dark-mode .ctx-item.danger {
-  color: #ff5c5c !important;
-}
-
-/* Dramatic Motion */
+/* Dramatic Spring Motion */
 @keyframes bubbleSpringIn {
-  0% { opacity: 0; transform: translateY(14px) scale(0.93); filter: blur(2px); }
-  70% { opacity: 1; transform: translateY(-2px) scale(1.015); filter: blur(0); }
+  0% { opacity: 0; transform: translateY(12px) scale(0.94); }
+  70% { opacity: 1; transform: translateY(-2px) scale(1.01); }
   100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 @keyframes floatUpFade {
-  0% { opacity: 1; transform: translateY(0) scale(0.8); }
-  50% { opacity: 1; transform: translateY(-28px) scale(1.35); }
-  100% { opacity: 0; transform: translateY(-54px) scale(1.1); }
+  0% { opacity: 1; transform: translateY(0) scale(0.85); }
+  100% { opacity: 0; transform: translateY(-50px) scale(1.25); }
 }
-.msg-row { animation: bubbleSpringIn 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
-.pill-btn, .circle-action-btn, .hf-toggle-btn, .tool-icon {
-  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.25s ease;
+.msg-row { animation: bubbleSpringIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.pill-btn, .circle-action-btn, .tool-icon, .seg-chip {
+  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s ease;
 }
-.pill-btn:active, .circle-action-btn:active, .hf-toggle-btn:active, .tool-icon:active { transform: scale(0.86); }
+.pill-btn:active, .circle-action-btn:active, .tool-icon:active { transform: scale(0.86); }
 .floating-burst {
-  position: fixed;
-  pointer-events: none;
-  font-size: 26px;
-  z-index: 2500;
-  animation: floatUpFade 0.85s ease-out forwards;
+  position: fixed; pointer-events: none; font-size: 24px; z-index: 3500;
+  animation: floatUpFade 0.8s ease-out forwards;
 }
-#emoji-picker { max-height: 220px; overflow-y: auto; }
-  /* === STATUS UPDATES STRIP & FULLSCREEN VIEWER === */
-#status-strip {
-  display: flex;
-  gap: 12px;
-  padding: 10px 14px;
-  overflow-x: auto;
-  border-bottom: 1px solid var(--border, rgba(0,0,0,0.08));
-  scrollbar-width: none;
-}
-#status-strip::-webkit-scrollbar { display: none; }
-.status-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  min-width: 62px;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-.status-ring {
-  width: 54px;
-  height: 54px;
-  border-radius: 50%;
-  padding: 2.5px;
-  background: linear-gradient(135deg, #25d366, #38bdf8);
-  position: relative;
-  display: grid;
-  place-items: center;
-}
-.status-ring.seen { background: #94a3b8; }
-.status-ring.add-mine { background: transparent; border: 2px dashed #25d366; }
-.status-ring img {
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  object-fit: cover;
-}
-.status-add-badge {
+
+/* Super Messenger Floating Glass Capsule Dock (Inside #sidebar) */
+#sidebar { position: relative; }
+#user-list { padding-bottom: 88px; }
+#glass-bottom-nav {
   position: absolute;
-  bottom: -2px;
-  right: -2px;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: #25d366;
-  color: #000;
-  font-weight: 800;
-  font-size: 14px;
-  display: grid;
-  place-items: center;
-}
-.status-label {
-  font-size: 11px;
-  max-width: 62px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-#status-viewer-modal, #status-creator-modal {
-  display: none;
-  position: fixed;
-  inset: 0;
-  z-index: 3000;
-  background: #000;
-  color: #fff;
-  flex-direction: column;
-}
-.sv-progress-row { display: flex; gap: 4px; padding: 12px 14px 6px; }
-.sv-bar { flex: 1; height: 3px; border-radius: 2px; background: rgba(255,255,255,0.28); overflow: hidden; }
-.sv-bar-fill { height: 100%; width: 0%; background: #fff; transition: width 0.1s linear; }
-.sv-header { display: flex; align-items: center; justify-content: space-between; padding: 6px 14px; }
-.sv-stage { flex: 1; display: grid; place-items: center; padding: 20px; text-align: center; overflow: hidden; }
-.sv-text-card {
-  width: 100%;
-  height: 100%;
-  border-radius: 18px;
-  display: grid;
-  place-items: center;
-  padding: 28px;
-  font-size: 24px;
-  font-weight: 700;
-}
-.sv-stage img, .sv-stage video { max-width: 100%; max-height: 72vh; border-radius: 14px; }
-/* === TRANSPARENT GLASS BOTTOM NAV BAR === */
-#glass-bottom-nav {
-  position: sticky;
-  bottom: 0;
-  z-index: 50;
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 4px;
-  padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
-  background: rgba(255, 255, 255, 0.55);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border-top: 1px solid rgba(0, 0, 0, 0.08);
-  margin-top: auto;
-}
-body.dark-mode #glass-bottom-nav {
-  background: rgba(18, 25, 32, 0.65);
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-}
-.glass-nav-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  padding: 6px 2px;
-  border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  background: rgba(255, 255, 255, 0.25);
-  color: inherit;
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1.1;
-  text-align: center;
-  cursor: pointer;
-  transition: transform 0.16s ease, background 0.2s ease, border-color 0.2s ease;
-}
-body.dark-mode .glass-nav-btn {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.08);
-  color: #cbd5e1;
-}
-.glass-nav-btn:active { transform: scale(0.9); }
-.glass-nav-btn.active {
-  background: rgba(37, 211, 102, 0.22) !important;
-  border-color: #25d366 !important;
-  color: #059669 !important;
-}
-body.dark-mode .glass-nav-btn.active { color: #6ee7b7 !important; }
-.glass-nav-btn .nav-ico { font-size: 16px; }
-.sidebar-tab-panel {
-  display: none;
-  flex: 1;
-  overflow-y: auto;
-  padding: 14px;
-}
-.sidebar-tab-panel.active { display: block; }
-  /* === SUPER MESSENGER FLOATING GLASS CAPSULE DOCK === */
-#glass-bottom-nav {
-  position: fixed;
   bottom: 12px;
   left: 12px;
-  width: 326px;
-  z-index: 1200;
+  right: 12px;
+  z-index: 30;
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   align-items: center;
   padding: 7px 6px;
   border-radius: 26px;
-  background: rgba(255, 255, 255, 0.68);
+  background: rgba(255, 255, 255, 0.72);
   backdrop-filter: blur(24px) saturate(180%);
   -webkit-backdrop-filter: blur(24px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.55);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.6);
-  transition: background 0.35s ease, box-shadow 0.35s ease, transform 0.25s ease;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
 }
 body.dark-mode #glass-bottom-nav {
-  background: rgba(20, 29, 34, 0.74);
+  background: rgba(22, 32, 40, 0.82);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
 }
-@media (max-width: 768px) {
-  #glass-bottom-nav {
-    left: 10px !important;
-    width: calc(100% - 20px) !important;
-    bottom: calc(10px + env(safe-area-inset-bottom));
-  }
-  body.in-chat #glass-bottom-nav,
-  #app.in-chat #glass-bottom-nav { display: none !important; }
-}
-
 .glass-nav-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  background: transparent !important;
-  border: none !important;
-  color: inherit;
-  cursor: pointer;
-  padding: 3px 0;
-  position: relative;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 3px; background: transparent; border: 0; color: var(--text); padding: 2px 0; position: relative;
 }
 .glass-nav-pill {
-  position: relative;
-  width: 46px;
-  height: 28px;
-  border-radius: 15px;
-  display: grid;
-  place-items: center;
-  background: transparent;
-  transition: all 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
+  position: relative; width: 44px; height: 28px; border-radius: 14px;
+  display: grid; place-items: center; transition: all 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
-.glass-nav-btn:hover .glass-nav-pill {
-  background: rgba(128, 128, 128, 0.12);
-  transform: translateY(-2px);
-}
-.glass-nav-btn:active .glass-nav-pill { transform: scale(0.88); }
-
-/* Theme-Aware Glowing Active Capsule */
+.glass-nav-btn:hover .glass-nav-pill { background: var(--accent-soft); transform: translateY(-1px); }
 .glass-nav-btn.active .glass-nav-pill {
-  background: linear-gradient(135deg, #25d366, #0d9488) !important;
-  color: #ffffff !important;
-  box-shadow: 0 4px 14px rgba(37, 211, 102, 0.4);
-  transform: translateY(-1px);
+  background: var(--accent); color: #ffffff;
+  box-shadow: 0 4px 12px var(--accent-soft);
 }
-body.theme-sapphire .glass-nav-btn.active .glass-nav-pill {
-  background: linear-gradient(135deg, #0a84ff, #2563eb) !important;
-  box-shadow: 0 4px 14px rgba(10, 132, 255, 0.45);
-}
-body.theme-royal .glass-nav-btn.active .glass-nav-pill {
-  background: linear-gradient(135deg, #a855f7, #6d28d9) !important;
-  box-shadow: 0 4px 14px rgba(168, 85, 247, 0.45);
-}
-body.theme-sunset .glass-nav-btn.active .glass-nav-pill {
-  background: linear-gradient(135deg, #f97316, #e11d48) !important;
-  box-shadow: 0 4px 14px rgba(249, 115, 22, 0.45);
-}
-
 .glass-nav-pill svg {
-  width: 19px;
-  height: 19px;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  width: 19px; height: 19px; stroke: currentColor; fill: none;
+  stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
 }
-.glass-nav-btn.active .glass-nav-pill svg { stroke: #ffffff !important; }
-
-.glass-nav-label {
-  font-size: 9.5px;
-  font-weight: 600;
-  letter-spacing: -0.1px;
-  line-height: 1.05;
-  text-align: center;
-  opacity: 0.78;
-}
-.glass-nav-btn.active .glass-nav-label {
-  font-weight: 700;
-  opacity: 1;
-}
-
+.glass-nav-label { font-size: 9.5px; font-weight: 650; line-height: 1.05; text-align: center; opacity: 0.82; }
+.glass-nav-btn.active .glass-nav-label { font-weight: 750; opacity: 1; color: var(--accent); }
 .glass-nav-dot {
-  position: absolute;
-  top: 1px;
-  right: 6px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #25d366;
-  box-shadow: 0 0 6px #25d366;
-  display: none;
+  position: absolute; top: 1px; right: 5px; width: 8px; height: 8px;
+  border-radius: 50%; background: var(--green); display: none;
 }
 .glass-nav-dot.show { display: block; }
-
-.sidebar-tab-panel {
-  display: none;
-  flex: 1;
-  overflow-y: auto;
-  padding: 14px 14px 92px;
-}
+.sidebar-tab-panel { display: none; flex: 1; overflow-y: auto; padding: 14px 14px 92px; }
 .sidebar-tab-panel.active { display: block; }
 
+/* Status Rings & Fullscreen Modals */
+.status-ring {
+  width: 50px; height: 50px; border-radius: 50%; padding: 2.5px;
+  background: linear-gradient(135deg, var(--accent), #25d366);
+  position: relative; display: grid; place-items: center; flex-shrink: 0;
+}
+.status-ring.seen { background: #94a3b8; }
+.status-ring.add-mine { background: transparent; border: 2px dashed var(--accent); }
+.status-ring img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.status-add-badge {
+  position: absolute; bottom: -2px; right: -2px; width: 19px; height: 19px;
+  border-radius: 50%; background: var(--accent); color: #fff; font-weight: 800; font-size: 13px;
+  display: grid; place-items: center;
+}
+#status-viewer-modal, #status-creator-modal {
+  display: none; position: fixed; inset: 0; z-index: 3000;
+  background: #0b1116; color: #fff; flex-direction: column;
+}
+.sv-progress-row { display: flex; gap: 4px; padding: 12px 14px 6px; }
+.sv-bar { flex: 1; height: 3px; border-radius: 2px; background: rgba(255,255,255,0.28); overflow: hidden; }
+.sv-bar-fill { height: 100%; width: 0%; background: #fff; }
+.sv-header { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; }
+.sv-stage { flex: 1; display: grid; place-items: center; padding: 20px; text-align: center; overflow: hidden; }
+.sv-text-card { width: 100%; height: 100%; border-radius: 18px; display: grid; place-items: center; padding: 28px; font-size: 24px; font-weight: 700; }
+.sv-stage img, .sv-stage video { max-width: 100%; max-height: 72vh; border-radius: 14px; }
 </style>
 </head>
 <body>
@@ -5265,13 +4936,9 @@ function setupCameraStudio() {
 }
 
 boot();
-/* === PATCH 3: 1-CLICK LIGHT/DARK, ACCENT CYCLER, BURSTS & 140+ EMOJIS === */
+/* === CLEAN DARK MODE + FLOATING GLASS DOCK + STATUS ENGINE === */
 (() => {
-  const modeBtn = document.getElementById("mode-btn");
-  const themeBtn = document.getElementById("theme-btn");
-  const THEMES = ["", "theme-sapphire", "theme-royal", "theme-sunset"];
-  let themeIdx = Number(localStorage.getItem("sm_accent_idx") || 0);
-
+  const modeBtn = $("mode-btn");
   function spawnBurst(x, y, symbol) {
     const el = document.createElement("div");
     el.className = "floating-burst";
@@ -5279,96 +4946,36 @@ boot();
     el.style.left = `${(x || window.innerWidth / 2) - 12}px`;
     el.style.top = `${(y || 60) - 12}px`;
     document.body.appendChild(el);
-    setTimeout(() => el.remove(), 900);
+    setTimeout(() => el.remove(), 850);
   }
-
-    function applyAppearance() {
+  function applyDarkState() {
     const isDark = localStorage.getItem("sm_dark_mode") === "1";
     document.body.classList.toggle("dark-mode", isDark);
     if (modeBtn) modeBtn.textContent = isDark ? "☀️" : "🌙";
-    THEMES.forEach((t) => t && document.body.classList.remove(t));
-    if (THEMES[themeIdx]) document.body.classList.add(THEMES[themeIdx]);
+    const savedHex = localStorage.getItem("sm_theme_hex");
+    if (savedHex) {
+      const preset = THEME_PRESETS.find(p => p.hex.toLowerCase() === savedHex.toLowerCase()) || null;
+      applyThemeHex(savedHex, isDark ? null : preset);
+    }
   }
-  applyAppearance();
-
+  applyDarkState();
   if (modeBtn) {
-    modeBtn.onclick = (e) => {
+    modeBtn.onclick = e => {
       const nextDark = !document.body.classList.contains("dark-mode");
       localStorage.setItem("sm_dark_mode", nextDark ? "1" : "0");
-      applyAppearance();
+      applyDarkState();
       spawnBurst(e.clientX, e.clientY, nextDark ? "🌙" : "☀️");
     };
   }
 
-  if (themeBtn) {
-    themeBtn.onclick = (e) => {
-      themeIdx = (themeIdx + 1) % THEMES.length;
-      localStorage.setItem("sm_accent_idx", String(themeIdx));
-      applyAppearance();
-      spawnBurst(e.clientX, e.clientY, "🎨");
-    };
-  }
-
-  // Expand Emoji Picker to 140+ Emojis
-  const picker = document.getElementById("emoji-picker");
-  const inputEl = document.getElementById("msg-input") || document.getElementById("input");
-  if (picker && inputEl) {
-    const EXPANDED_EMOJIS = [
-      "😀","😃","😄","😁","😆","😅","🤣","😂","🙂","🙃","😉","😊","😇","🥰","😍","🤩",
-      "😘","😗","😚","😙","🥲","😋","😛","😜","🤪","😝","🤑","🤗","🤭","🤫","🤔","🤐",
-      "🤨","😐","😑","😶","😏","😒","🙄","😬","🤥","😌","😔","😪","🤤","😴","😷","🤒",
-      "🤕","🤢","🤮","🤧","🥵","🥶","🥴","😵","🤯","🤠","🥳","🥸","😎","🤓","🧐","😕",
-      "😟","🙁","😮","😯","😲","😳","🥺","😦","😧","😨","😰","😥","😢","😭","😱","😖",
-      "😣","😞","😓","😩","😫","🥱","😤","😡","😠","🤬","😈","👿","💀","☠️","💩","🤡",
-      "👋","🤚","🖐️","✋","🖖","👌","🤌","🤏","✌️","🤞","🤟","🤘","🤙","👈","👉","👆",
-      "👇","☝️","👍","👎","✊","👊","🤛","🤜","👏","🙌","🫶","👐","🤲","🤝","🙏","💪",
-      "❤️","🧡","💛","💚","💙","💜","🖤","🤍","🤎","💔","❤️‍🔥","💕","💞","💓","💗","💖",
-      "💘","💝","🔥","✨","🌟","💫","💥","💯","🎉","🎊","🎈","🏆","🥇","🎯","🚀","🎶",
-      "🎧","📸","🎥","🎤","💬","💡","🔒","✅","❌","⚡","☀️","🌙","🌈","☕","🍕","🍔"
-    ];
-    picker.innerHTML = "";
-    EXPANDED_EMOJIS.forEach((em) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "emoji-choice";
-      b.textContent = em;
-      b.onclick = () => {
-        inputEl.value += em;
-        inputEl.dispatchEvent(new Event("input"));
-        inputEl.focus();
-      };
-      picker.appendChild(b);
-    });
-  }
-})();
- /* === GLASS BOTTOM NAV & MULTI-TAB ENGINE (PART 1) === */
-window.SM_NAV = (() => {
-  // Find your left chat column reliably
-  const pinnedBar = document.getElementById("pinned-chats-bar");
-  const searchBox = document.querySelector("input[placeholder*='Search']");
-  const sidebar =
-    document.getElementById("sidebar") ||
-    (pinnedBar && pinnedBar.parentElement) ||
-    (searchBox && searchBox.closest("aside, div[class*='side'], div[class*='left'], div")) ||
-    document.body;
-
-  // Keep contact names & headings bright in Dark Mode
-  const fixTextStyle = document.createElement("style");
-  fixTextStyle.textContent = `
-    body.dark-mode h1, body.dark-mode h2, body.dark-mode h3,
-    body.dark-mode .row-name, body.dark-mode .chat-name, body.dark-mode .contact-name,
-    body.dark-mode [class*="name"], body.dark-mode [class*="title"] {
-      color: #f8fafc !important;
-    }
-  `;
-  document.head.appendChild(fixTextStyle);
-
-  const chatChildren = [...sidebar.children].filter(
-    (el, idx) => idx > 1 && el.id !== "glass-bottom-nav" && !el.classList.contains("sidebar-tab-panel")
-  );
+  // Mount Floating Glass Capsule Dock inside #sidebar
+  const sidebar = $("sidebar");
+  const userList = $("user-list");
+  const pinnedBar = $("pinned-chats-bar");
+  if (!sidebar || !userList) return;
 
   const panels = {};
-  ["status", "call", "universe", "tools"].forEach((key) => {
+  ["status", "call", "universe", "tools"].forEach(key => {
     const div = document.createElement("div");
     div.id = `tab-panel-${key}`;
     div.className = "sidebar-tab-panel";
@@ -5376,13 +4983,8 @@ window.SM_NAV = (() => {
     panels[key] = div;
   });
 
-  const oldNav = document.getElementById("glass-bottom-nav");
-  if (oldNav) oldNav.remove();
-
   const nav = document.createElement("div");
   nav.id = "glass-bottom-nav";
-  nav.style.cssText = "position:fixed; bottom:14px; left:14px; width:310px; z-index:9999;";
-
   const ICONS = {
     chat: `<svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
     status: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke-dasharray="14 5"/><circle cx="12" cy="12" r="4"/></svg>`,
@@ -5390,45 +4992,169 @@ window.SM_NAV = (() => {
     universe: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>`,
     tools: `<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>`
   };
-
-  const TABS = [
+  [
     { id: "chat", label: "Chat" },
     { id: "status", label: "Status", dot: true },
     { id: "call", label: "Call" },
     { id: "universe", label: "Discover Universe" },
     { id: "tools", label: "Tools", dot: true }
-  ];
-
-  TABS.forEach((t) => {
+  ].forEach(t => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "glass-nav-btn" + (t.id === "chat" ? " active" : "");
     btn.dataset.tab = t.id;
-    btn.innerHTML = `
-      <div class="glass-nav-pill">
-        ${ICONS[t.id]}
-        ${t.dot ? `<span class="glass-nav-dot show" id="nav-dot-${t.id}"></span>` : ""}
-      </div>
-      <span class="glass-nav-label">${t.label}</span>
-    `;
+    btn.innerHTML = `<div class="glass-nav-pill">${ICONS[t.id]}${t.dot ? `<span class="glass-nav-dot show" id="nav-dot-${t.id}"></span>` : ""}</div><span class="glass-nav-label">${t.label}</span>`;
     btn.onclick = () => switchTab(t.id);
     nav.appendChild(btn);
   });
-
-  document.body.appendChild(nav);
+  sidebar.appendChild(nav);
 
   function switchTab(tabId) {
-    nav.querySelectorAll(".glass-nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabId));
-    const dot = document.getElementById(`nav-dot-${tabId}`);
+    nav.querySelectorAll(".glass-nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tabId));
+    const dot = $(`nav-dot-${tabId}`);
     if (dot) dot.classList.remove("show");
-
     const isChat = tabId === "chat";
-    chatChildren.forEach((el) => { el.style.display = isChat ? "" : "none"; });
+    userList.style.display = isChat ? "" : "none";
+    if (pinnedBar) pinnedBar.style.display = isChat && pinnedChatIds.length ? "flex" : "none";
     Object.entries(panels).forEach(([k, p]) => p.classList.toggle("active", k === tabId));
-    if (tabId === "status" && window.SM_STATUS) window.SM_STATUS.load();
+    if (tabId === "status") loadStatuses();
   }
 
-  return { panels, switchTab };
+  panels.call.innerHTML = `<h3 style="margin:0 0 8px">📞 Calls</h3><p style="font-size:13px;color:var(--muted)">Select a contact in Chat to start a call, or launch Live Classrooms in Academy Mode.</p>`;
+  panels.universe.innerHTML = `<h3 style="margin:0 0 8px">🌌 Discover Universe</h3><div class="setting-tile" style="margin-top:10px"><div><strong>🎓 Academy Mode</strong><div style="font-size:12px;color:var(--muted)">Structured courses, AI Tutor, quizzes &amp; verified certificates.</div></div></div>`;
+  panels.tools.innerHTML = `<h3 style="margin:0 0 10px">🧰 Super Tools</h3><div style="display:flex;flex-direction:column;gap:8px"><button type="button" class="secondary-btn" onclick="$('mode-btn').click()">🌓 Toggle Light / Dark Mode</button><button type="button" class="secondary-btn" onclick="$('theme-picker-btn').click()">🎨 Choose Theme Color</button><button type="button" class="secondary-btn" onclick="$('settings-open-btn').click()">⚙️ Account &amp; Privacy Settings</button></div>`;
+
+  // 24-Hour Status Engine
+  const BG_COLORS = ["#075e54", "#0a84ff", "#7e22ce", "#be123c", "#d97706", "#1e293b"];
+  let colorIdx = 0, selectedFile = null, viewerTimer = null;
+
+  async function loadStatuses() {
+    let list = [];
+    try {
+      const r = await fetch("/api/statuses");
+      if (r.ok) list = await r.json();
+    } catch (_) {}
+    const myUid = me?.id || "";
+    const grouped = new Map();
+    list.forEach(s => { if (!grouped.has(s.user_id)) grouped.set(s.user_id, []); grouped.get(s.user_id).push(s); });
+    const myItems = grouped.get(myUid) || [];
+    const fallback = "https://ui-avatars.com";
+
+    panels.status.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+        <h3 style="margin:0">⭕ Status (24h)</h3>
+        <button type="button" id="tab-add-status-btn" class="primary-btn" style="padding:6px 12px;font-size:12.5px">+ Add Status</button>
+      </div>
+      <div id="my-status-card" class="chat-row" style="border-radius:14px;margin-bottom:10px">
+        <div class="status-ring ${myItems.length ? "" : "add-mine"}">
+          <img src="${myProfile?.avatar_url || me?.user_metadata?.avatar_url || fallback}" alt="">
+          <span class="status-add-badge">+</span>
+        </div>
+        <div class="row-info">
+          <div class="row-name">My Status</div>
+          <div class="row-sub">${myItems.length ? `${myItems.length} update(s) · Tap to view` : "Tap to post text, photo, video or audio"}</div>
+        </div>
+      </div>
+      <div id="contacts-status-list"></div>
+    `;
+    $("tab-add-status-btn").onclick = openCreator;
+    $("my-status-card").onclick = () => (myItems.length ? openViewer(myItems, myUid) : openCreator());
+
+    const cList = $("contacts-status-list");
+    grouped.forEach((items, uid) => {
+      if (uid === myUid) return;
+      const latest = items[items.length - 1];
+      const row = document.createElement("div");
+      row.className = "chat-row";
+      row.innerHTML = `<div class="status-ring"><img src="${escapeHtml(latest.user_avatar || fallback)}" alt=""></div><div class="row-info"><div class="row-name">${escapeHtml(latest.user_name || "User")}</div><div class="row-sub">${items.length} update(s)</div></div>`;
+      row.onclick = () => openViewer(items, myUid);
+      cList.appendChild(row);
+    });
+  }
+
+  function openCreator() {
+    selectedFile = null;
+    $("sc-text-input").style.display = "block";
+    $("sc-text-input").value = "";
+    $("sc-media-prev")?.remove();
+    $("status-creator-modal").style.display = "flex";
+  }
+
+  function openViewer(items, myUid) {
+    let idx = 0;
+    const stageEl = $("sv-stage"), footerEl = $("sv-views-footer"), barsEl = $("sv-bars");
+    $("status-viewer-modal").style.display = "flex";
+    function show(i) {
+      idx = i;
+      clearTimeout(viewerTimer);
+      if (i >= items.length) { $("status-viewer-modal").style.display = "none"; loadStatuses(); return; }
+      const s = items[i];
+      $("sv-name").textContent = s.user_name || "User";
+      $("sv-avatar").src = s.user_avatar || "https://ui-avatars.com";
+      $("sv-time").textContent = formatTime(s.created_at);
+      barsEl.innerHTML = items.map((_, b) => `<div class="sv-bar"><div class="sv-bar-fill" style="width:${b <= i ? 100 : 0}%"></div></div>`).join("");
+      stageEl.innerHTML = s.type === "image" ? `<img src="${escapeHtml(s.media_url)}">`
+        : s.type === "video" ? `<video src="${escapeHtml(s.media_url)}" autoplay playsinline controls></video>`
+        : s.type === "audio" ? `<audio src="${escapeHtml(s.media_url)}" autoplay controls></audio>`
+        : `<div class="sv-text-card" style="background:${escapeHtml(s.bg_color || "#075e54")}">${escapeHtml(s.text_content)}</div>`;
+      footerEl.textContent = s.user_id === myUid ? `👁 Viewed by ${(s.views || []).length}` : "Tap to advance";
+      if (s.user_id !== myUid && myUid) {
+        fetch(`/api/statuses/${s.id}/view`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ viewerId: myUid }) }).catch(() => {});
+      }
+      viewerTimer = setTimeout(() => show(i + 1), 5000);
+    }
+    stageEl.onclick = () => show(idx + 1);
+    $("sv-close-btn").onclick = () => { clearTimeout(viewerTimer); $("status-viewer-modal").style.display = "none"; loadStatuses(); };
+    show(0);
+  }
+
+  $("sc-close-btn").onclick = () => { $("status-creator-modal").style.display = "none"; };
+  $("sc-color-btn").onclick = () => { colorIdx = (colorIdx + 1) % BG_COLORS.length; $("sc-preview-box").style.background = BG_COLORS[colorIdx]; };
+  $("sc-media-btn").onclick = () => $("sc-file-input").click();
+  $("sc-file-input").onchange = e => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    selectedFile = file;
+    $("sc-text-input").style.display = "none";
+    $("sc-media-prev")?.remove();
+    const el = document.createElement(file.type.startsWith("video/") ? "video" : file.type.startsWith("audio/") ? "audio" : "img");
+    el.id = "sc-media-prev";
+    if (el.tagName !== "IMG") el.controls = true;
+    el.src = URL.createObjectURL(file);
+    $("sc-preview-box").appendChild(el);
+  };
+  $("sc-post-btn").onclick = async () => {
+    const btn = $("sc-post-btn");
+    btn.disabled = true;
+    btn.textContent = "Posting...";
+    try {
+      let type = "text", media_url = "";
+      const text_content = $("sc-text-input").value.trim();
+      if (selectedFile) {
+        const fd = new FormData();
+        fd.append("media", selectedFile);
+        const up = await api("/api/upload", { method: "POST", body: fd });
+        media_url = up.url || up.mediaUrl || "";
+        type = selectedFile.type.startsWith("video/") ? "video" : selectedFile.type.startsWith("audio/") ? "audio" : "image";
+      } else if (!text_content) return;
+      await api("/api/statuses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type, text_content, bg_color: BG_COLORS[colorIdx], media_url,
+          user_name: myProfile?.display_name || "User",
+          user_avatar: myProfile?.avatar_url || ""
+        })
+      });
+      $("status-creator-modal").style.display = "none";
+      await loadStatuses();
+    } catch (err) {
+      showPopupNotification("Status Error", err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Post ➤";
+    }
+  };
 })();
 
 
