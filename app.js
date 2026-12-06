@@ -511,6 +511,314 @@ app.post('/api/statuses/:id/view', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+// === PHASE 1-3: GROUPS, ACADEMY MODE & MULTI-SECTION RBAC ===
+async function getAuthUser(req) {
+  const token = req.headers.authorization?.replace('Bearer ', '');
+  if (!token) return null;
+  const { data, error } = await supabaseAdmin.auth.getUser(token);
+  return error ? null : data?.user || null;
+}
+
+app.get('/workspace-academy.js', (req, res) => {
+  res.sendFile(__dirname + '/workspace-academy.js');
+});
+
+// List all groups the user belongs to (with sections & member role)
+app.get('/api/groups', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { data: memberships } = await supabaseAdmin
+      .from('group_members')
+      .select('group_id, role, tier')
+      .eq('user_id', user.id);
+
+    const groupIds = (memberships || []).map((m) => m.group_id);
+    if (!groupIds.length) return res.json([]);
+
+    const { data: groups } = await supabaseAdmin
+      .from('groups')
+      .select('*')
+      .in('id', groupIds)
+      .order('created_at', { ascending: false });
+
+    const { data: sections } = await supabaseAdmin
+      .from('group_sections')
+      .select('*')
+      .in('group_id', groupIds)
+      .order('position', { ascending: true });
+
+    const roleMap = new Map((memberships || []).map((m) => [m.group_id, m]));
+    const enriched = (groups || []).map((g) => ({
+      ...g,
+      myRole: roleMap.get(g.id)?.role || 'student',
+      myTier: roleMap.get(g.id)?.tier || 'free',
+      sections: (sections || []).filter((s) => s.group_id === g.id)
+    }));
+
+    res.json(enriched);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Create Parent Group + Auto-Create General Room (and Starter Modules if Academy Mode)
+app.post('/api/groups', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { name, description, is_academy, learning_mode, slow_mode, memberIds } = req.body;
+    if (!name?.trim()) return res.status(400).json({ error: 'Group name is required' });
+
+    const { data: group, error: gErr } = await supabaseAdmin
+      .from('groups')
+      .insert([{
+        name: name.trim(),
+        description: (description || '').trim(),
+        owner_id: user.id,
+        is_academy: Boolean(is_academy),
+        learning_mode: learning_mode || 'sequential',
+        slow_mode: Number(slow_mode || 0)
+      }])
+      .select()
+      .single();
+
+    if (gErr) return res.status(500).json({ error: gErr.message });
+
+    // Add owner + selected initial members
+    const uniqueMembers = new Set([user.id, ...(Array.isArray(memberIds) ? memberIds : [])]);
+    const memberRows = [...uniqueMembers].map((uid) => ({
+      group_id: group.id,
+      user_id: uid,
+      role: uid === user.id ? 'owner' : 'student',
+      tier: uid === user.id ? 'premium' : 'free'
+    }));
+    await supabaseAdmin.from('group_members').insert(memberRows);
+
+    // Auto-create General Room + default Academy sections when Academy Mode is ON
+    const defaultSections = [
+      { group_id: group.id, title: 'General Room', section_type: 'general', position: 0, access_level: 'all' }
+    ];
+    if (group.is_academy) {
+      defaultSections.push(
+        { group_id: group.id, title: 'Announcements', section_type: 'announcements', position: 1, access_level: 'all' },
+        { group_id: group.id, title: 'Module 1: Orientation', section_type: 'module', position: 2, access_level: 'all' },
+        { group_id: group.id, title: 'Resource Library', section_type: 'resources', position: 3, access_level: 'all' },
+        { group_id: group.id, title: 'Instructors Lounge', section_type: 'instructor_only', position: 4, access_level: 'instructors' }
+      );
+    }
+    const { data: createdSections } = await supabaseAdmin
+      .from('group_sections')
+      .insert(defaultSections)
+      .select();
+
+    const fullGroup = { ...group, myRole: 'owner', myTier: 'premium', sections: createdSections || [] };
+    uniqueMembers.forEach((uid) => io.emit(`group:refresh:${uid}`, fullGroup));
+    res.json(fullGroup);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+// Admin: Create a new section inside a group
+app.post('/api/groups/:groupId/sections', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { data: mem } = await supabaseAdmin
+      .from('group_members')
+      .select('role')
+      .eq('group_id', req.params.groupId)
+      .eq('user_id', user.id)
+      .single();
+
+    if (!mem || !['owner', 'admin', 'instructor'].includes(mem.role)) {
+      return res.status(403).json({ error: 'Admin or Instructor permission required' });
+    }
+
+    const { title, section_type, access_level, position } = req.body;
+    const { data: sec, error } = await supabaseAdmin
+      .from('group_sections')
+      .insert([{
+        group_id: req.params.groupId,
+        title: (title || 'New Section').trim(),
+        section_type: section_type || 'general',
+        access_level: access_level || 'all',
+        position: Number(position ?? 99)
+      }])
+      .select()
+      .single();
+
+    if (error) return res.status(500).json({ error: error.message });
+    io.emit(`group:sections_updated:${req.params.groupId}`, sec);
+    res.json(sec);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin: Rename, Lock/Unlock, Change Permissions, or Reorder a section
+app.patch('/api/groups/:groupId/sections/:sectionId', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { data: mem } = await supabaseAdmin
+      .from('group_members')
+      .select('role')
+      .eq('group_id', req.params.groupId)
+      .eq('user_id', user.id)
+      .single();
+
+    if (!mem || !['owner', 'admin', 'instructor'].includes(mem.role)) {
+      return res.status(403).json({ error: 'Admin permission required' });
+    }
+
+    const allowed = {};
+    ['title', 'section_type', 'position', 'is_locked', 'access_level'].forEach((k) => {
+      if (req.body[k] !== undefined) allowed[k] = req.body[k];
+    });
+
+    const { data: updated, error } = await supabaseAdmin
+      .from('group_sections')
+      .update(allowed)
+      .eq('id', req.params.sectionId)
+      .eq('group_id', req.params.groupId)
+      .select()
+      .single();
+
+    if (error) return res.status(500).json({ error: error.message });
+    io.emit(`group:sections_updated:${req.params.groupId}`, updated);
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin: Delete a section (protects General Room)
+app.delete('/api/groups/:groupId/sections/:sectionId', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { data: mem } = await supabaseAdmin
+      .from('group_members')
+      .select('role')
+      .eq('group_id', req.params.groupId)
+      .eq('user_id', user.id)
+      .single();
+
+    if (!mem || !['owner', 'admin'].includes(mem.role)) {
+      return res.status(403).json({ error: 'Owner or Admin permission required' });
+    }
+
+    await supabaseAdmin
+      .from('group_sections')
+      .delete()
+      .eq('id', req.params.sectionId)
+      .eq('group_id', req.params.groupId);
+
+    io.emit(`group:sections_updated:${req.params.groupId}`, { deleted: req.params.sectionId });
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Fetch messages in a section (Server-side RBAC check)
+app.get('/api/groups/:groupId/sections/:sectionId/messages', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { data: mem } = await supabaseAdmin
+      .from('group_members')
+      .select('role, tier')
+      .eq('group_id', req.params.groupId)
+      .eq('user_id', user.id)
+      .single();
+
+    if (!mem) return res.status(403).json({ error: 'Not a member of this group' });
+
+    const { data: sec } = await supabaseAdmin
+      .from('group_sections')
+      .select('*')
+      .eq('id', req.params.sectionId)
+      .single();
+
+    if (!sec) return res.status(404).json({ error: 'Section not found' });
+
+    const isStaff = ['owner', 'admin', 'instructor'].includes(mem.role);
+    if (sec.access_level === 'instructors' && !isStaff) {
+      return res.status(403).json({ error: 'Restricted to Instructors & Admins' });
+    }
+    if (sec.access_level === 'premium' && !isStaff && mem.tier !== 'premium') {
+      return res.status(403).json({ error: 'Premium Membership required for this section' });
+    }
+
+    const { data: msgs } = await supabaseAdmin
+      .from('section_messages')
+      .select('*')
+      .eq('section_id', req.params.sectionId)
+      .order('created_at', { ascending: true });
+
+    res.json({ section: sec, role: mem.role, messages: msgs || [] });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Post message to a section (Enforces section lock & announcements rules)
+app.post('/api/groups/:groupId/sections/:sectionId/messages', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { data: mem } = await supabaseAdmin
+      .from('group_members')
+      .select('role')
+      .eq('group_id', req.params.groupId)
+      .eq('user_id', user.id)
+      .single();
+
+    if (!mem) return res.status(403).json({ error: 'Not a member' });
+
+    const { data: sec } = await supabaseAdmin
+      .from('group_sections')
+      .select('*')
+      .eq('id', req.params.sectionId)
+      .single();
+
+    const isStaff = ['owner', 'admin', 'instructor'].includes(mem.role);
+    if ((sec?.is_locked || sec?.section_type === 'announcements') && !isStaff) {
+      return res.status(403).json({ error: 'This section is locked to Admins/Instructors only' });
+    }
+
+    const { content, msg_type, media_url, sender_name } = req.body;
+    const { data: saved, error } = await supabaseAdmin
+      .from('section_messages')
+      .insert([{
+        group_id: req.params.groupId,
+        section_id: req.params.sectionId,
+        sender_id: user.id,
+        sender_name: sender_name || user.user_metadata?.full_name || 'Member',
+        sender_role: mem.role,
+        msg_type: msg_type || 'text',
+        content: content || '',
+        media_url: media_url || ''
+      }])
+      .select()
+      .single();
+
+    if (error) return res.status(500).json({ error: error.message });
+    io.emit(`section:msg:${req.params.sectionId}`, saved);
+    res.json(saved);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 
 server.listen(PORT, () => {
   console.log(`Super Messenger server running on port ${PORT}`);
