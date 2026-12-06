@@ -36,6 +36,9 @@ app.get('/api/config', (req, res) => {
     supabaseAnonKey: process.env.SUPABASE_ANON_KEY
   });
 });
+app.get('/status-dock.js', (req, res) => {
+  res.sendFile(__dirname + '/status-dock.js');
+});
 
 app.get('/', (req, res) => {
   res.sendFile(__dirname + '/index.html');
