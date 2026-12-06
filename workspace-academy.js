@@ -260,53 +260,56 @@ window.addEventListener("DOMContentLoaded", () => {
     } catch (_) {}
   }
 
-  // Intercept openGroupChat for BOTH new backend groups AND older localStorage groups
+    // Intercept openGroupChat for ALL groups (opens Sections Pane immediately)
   const origOpenGroupChat = window.openGroupChat;
   window.openGroupChat = async function (groupObj) {
-    if (groupObj && groupObj._backendGroup) {
-      openBackendGroup(groupObj._backendGroup);
-      return;
-    }
-    // Auto-migrate older localStorage group to Supabase on first click so Sections work!
-    if (groupObj && groupObj.id) {
-      try {
-        const created = await window.api("/api/groups", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            name: groupObj.name,
-            description: groupObj.description || "",
-            is_academy: true,
-            learning_mode: "sequential",
-            slow_mode: Number(groupObj.slowMode || 0),
-            memberIds: groupObj.members || []
-          })
-        });
-        // Remove old local copy so there's no duplicate
-        const idx = userGroups.findIndex(x => x.id === groupObj.id && !x._backendGroup);
-        if (idx >= 0) {
-          userGroups.splice(idx, 1);
-          localStorage.setItem("sm_groups", JSON.stringify(userGroups.filter(x => !x._backendGroup)));
-        }
-        await syncBackendGroups();
-        const fresh = backendGroups.find(g => g.id === created.id) || created;
-        openBackendGroup(fresh);
-        return;
-      } catch (err) {
-        console.warn("Group migration fallback:", err.message);
-      }
-    }
-    if (typeof origOpenGroupChat === "function") origOpenGroupChat(groupObj);
-  };
+    if (!groupObj) return;
 
-  window.openGroupChat = function (groupObj) {
-    if (groupObj && groupObj._backendGroup) {
+    // 1. If already synced with Supabase backend, open immediately
+    if (groupObj._backendGroup) {
       openBackendGroup(groupObj._backendGroup);
       return;
     }
-    appEl.classList.remove("has-section-pane", "mobile-pane-open");
-    drawerToggleBtn.style.display = "none";
-    if (typeof origOpenGroupChat === "function") origOpenGroupChat(groupObj);
+
+    // 2. Otherwise open a temporary instant pane right away while migrating to Supabase
+    const tempGrp = {
+      id: groupObj.id,
+      name: groupObj.name || "Group",
+      description: groupObj.description || "",
+      is_academy: true,
+      myRole: "owner",
+      myTier: "premium",
+      sections: [
+        { id: "temp-gen-" + groupObj.id, title: "General Room", section_type: "general", position: 0, access_level: "all" }
+      ]
+    };
+    openBackendGroup(tempGrp);
+
+    // 3. Save to Supabase in the background and swap in real persistent sections
+    try {
+      const created = await window.api("/api/groups", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: groupObj.name || "New Academy Group",
+          description: groupObj.description || "",
+          is_academy: true,
+          learning_mode: "sequential",
+          slow_mode: Number(groupObj.slowMode || 0),
+          memberIds: Array.isArray(groupObj.members) ? groupObj.members : []
+        })
+      });
+      const idx = userGroups.findIndex(x => x.id === groupObj.id && !x._backendGroup);
+      if (idx >= 0) {
+        userGroups.splice(idx, 1);
+        localStorage.setItem("sm_groups", JSON.stringify(userGroups.filter(x => !x._backendGroup)));
+      }
+      await syncBackendGroups();
+      const fresh = backendGroups.find(g => g.id === created.id) || created;
+      openBackendGroup(fresh);
+    } catch (err) {
+      alert("Backend group sync error: " + err.message);
+    }
   };
 
   // Hide section pane when opening a 1-on-1 direct chat
@@ -329,12 +332,13 @@ window.addEventListener("DOMContentLoaded", () => {
 
     $("empty-state").style.display = "none";
     $("active-chat").style.display = "flex";
-    $("peer-avatar").src = grp.avatar_url || `https://placehold.co{encodeURIComponent(grp.name.slice(0, 2).toUpperCase())}`;
+    $("peer-avatar").src = grp.avatar_url || `https://placehold.co{encodeURIComponent((grp.name || "GR").slice(0, 2).toUpperCase())}`;
 
     renderSectionsPane();
     const firstSec = (grp.sections || [])[0];
     if (firstSec) selectGroupSection(firstSec);
   }
+
 
   function renderSectionsPane() {
     if (!activeDbGroup) return;
