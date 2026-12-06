@@ -533,6 +533,11 @@ body.ss-blurred #app,body.ss-blurred #profile-modal,body.ss-blurred #media-light
   .tune-grid{grid-template-columns:1fr}
 }
 /* === CLEAN DARK MODE (PRESERVING YOUR THEME COLORS) & FLOATING GLASS DOCK === */
+  #login-screen h1, #login-screen .google-btn { color: #0f172a !important; }
+body.dark-mode #login-screen { background: #0f161b !important; }
+body.dark-mode .login-card { background: #1a2630 !important; border-color: rgba(255,255,255,0.12) !important; }
+body.dark-mode .login-card h1, body.dark-mode .login-card .google-btn { color: #f8fafc !important; }
+body.dark-mode .login-card .google-btn { background: #22323e !important; }
 body.dark-mode {
   --bg: #0f161b;
   --panel: rgba(20, 29, 36, 0.94);
