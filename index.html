@@ -5108,45 +5108,181 @@ boot();
     show(0);
   }
 
-  $("sc-close-btn").onclick = () => { $("status-creator-modal").style.display = "none"; };
-  $("sc-color-btn").onclick = () => { colorIdx = (colorIdx + 1) % BG_COLORS.length; $("sc-preview-box").style.background = BG_COLORS[colorIdx]; };
-  $("sc-media-btn").onclick = () => $("sc-file-input").click();
+    // Brighten top header icons in Dark Mode
+  const dmIconFix = document.createElement("style");
+  dmIconFix.textContent = `body.dark-mode .pill-btn .ui-ico { color: #e2e8f0 !important; }`;
+  document.head.appendChild(dmIconFix);
+
+  let scCamStream = null, scMediaRec = null, scChunks = [];
+
+  function stopScStreams() {
+    if (scCamStream) { scCamStream.getTracks().forEach(t => t.stop()); scCamStream = null; }
+    if (scMediaRec && scMediaRec.state === "recording") scMediaRec.stop();
+    $("sc-live-cam").style.display = "none";
+    $("sc-snap-btn").style.display = "none";
+    $("sc-rec-vid-btn").style.display = "none";
+    $("sc-rec-audio-btn").textContent = "🎤 Record Voice";
+    $("sc-rec-vid-btn").textContent = "● Rec Video";
+  }
+
+  function showScPreview(blobOrFile, mimeType) {
+    selectedFile = blobOrFile;
+    $("sc-text-input").style.display = "none";
+    $("sc-live-cam").style.display = "none";
+    $("sc-caption-wrap").style.display = "block";
+    $("sc-media-prev")?.remove();
+    const url = URL.createObjectURL(blobOrFile);
+    const el = document.createElement(mimeType.startsWith("video/") ? "video" : mimeType.startsWith("audio/") ? "audio" : "img");
+    el.id = "sc-media-prev";
+    if (el.tagName !== "IMG") el.controls = true;
+    el.src = url;
+    $("sc-preview-box").appendChild(el);
+  }
+
+  $("sc-close-btn").onclick = () => {
+    stopScStreams();
+    $("status-creator-modal").style.display = "none";
+  };
+
+  $("sc-color-btn").onclick = () => {
+    stopScStreams();
+    selectedFile = null;
+    $("sc-media-prev")?.remove();
+    $("sc-caption-wrap").style.display = "none";
+    $("sc-text-input").style.display = "block";
+    colorIdx = (colorIdx + 1) % BG_COLORS.length;
+    $("sc-preview-box").style.background = BG_COLORS[colorIdx];
+  };
+
+  $("sc-media-btn").onclick = () => {
+    stopScStreams();
+    $("sc-file-input").click();
+  };
+
   $("sc-file-input").onchange = e => {
     const file = e.target.files?.[0];
     if (!file) return;
-    selectedFile = file;
-    $("sc-text-input").style.display = "none";
-    $("sc-media-prev")?.remove();
-    const el = document.createElement(file.type.startsWith("video/") ? "video" : file.type.startsWith("audio/") ? "audio" : "img");
-    el.id = "sc-media-prev";
-    if (el.tagName !== "IMG") el.controls = true;
-    el.src = URL.createObjectURL(file);
-    $("sc-preview-box").appendChild(el);
+    e.target.value = "";
+    showScPreview(file, file.type);
   };
+
+  // Record Voice Note directly for Status
+  $("sc-rec-audio-btn").onclick = async () => {
+    if (scMediaRec && scMediaRec.state === "recording") {
+      scMediaRec.stop();
+      return;
+    }
+    stopScStreams();
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      scCamStream = stream;
+      scChunks = [];
+      scMediaRec = new MediaRecorder(stream);
+      scMediaRec.ondataavailable = e => { if (e.data.size) scChunks.push(e.data); };
+      scMediaRec.onstop = () => {
+        const blob = new Blob(scChunks, { type: "audio/webm" });
+        stream.getTracks().forEach(t => t.stop());
+        scCamStream = null;
+        $("sc-rec-audio-btn").textContent = "🎤 Record Voice";
+        showScPreview(blob, "audio/webm");
+      };
+      scMediaRec.start();
+      $("sc-rec-audio-btn").textContent = "⏹ Stop Voice";
+    } catch (err) {
+      showPopupNotification("Mic Error", err.message);
+    }
+  };
+
+  // Open Camera to Snap Photo or Record Video Status
+  $("sc-cam-btn").onclick = async () => {
+    stopScStreams();
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: true });
+      scCamStream = stream;
+      $("sc-text-input").style.display = "none";
+      $("sc-media-prev")?.remove();
+      const vid = $("sc-live-cam");
+      vid.srcObject = stream;
+      vid.style.display = "block";
+      $("sc-snap-btn").style.display = "inline-block";
+      $("sc-rec-vid-btn").style.display = "inline-block";
+    } catch (err) {
+      showPopupNotification("Camera Error", err.message);
+    }
+  };
+
+  $("sc-snap-btn").onclick = () => {
+    const vid = $("sc-live-cam");
+    if (!vid.videoWidth) return;
+    const c = document.createElement("canvas");
+    c.width = vid.videoWidth;
+    c.height = vid.videoHeight;
+    c.getContext("2d").drawImage(vid, 0, 0);
+    c.toBlob(blob => {
+      stopScStreams();
+      if (blob) showScPreview(blob, "image/jpeg");
+    }, "image/jpeg", 0.92);
+  };
+
+  $("sc-rec-vid-btn").onclick = () => {
+    if (!scCamStream) return;
+    if (scMediaRec && scMediaRec.state === "recording") {
+      scMediaRec.stop();
+      return;
+    }
+    scChunks = [];
+    scMediaRec = new MediaRecorder(scCamStream);
+    scMediaRec.ondataavailable = e => { if (e.data.size) scChunks.push(e.data); };
+    scMediaRec.onstop = () => {
+      const blob = new Blob(scChunks, { type: "video/webm" });
+      stopScStreams();
+      showScPreview(blob, "video/webm");
+    };
+    scMediaRec.start();
+    $("sc-rec-vid-btn").textContent = "⏹ Stop Video";
+  };
+
   $("sc-post-btn").onclick = async () => {
     const btn = $("sc-post-btn");
     btn.disabled = true;
     btn.textContent = "Posting...";
     try {
       let type = "text", media_url = "";
-      const text_content = $("sc-text-input").value.trim();
+      const text_content = selectedFile
+        ? ($("sc-caption-input").value || "").trim()
+        : ($("sc-text-input").value || "").trim();
+
       if (selectedFile) {
+        const mime = selectedFile.type || "application/octet-stream";
+        const ext = mime.startsWith("video/") ? "webm" : mime.startsWith("audio/") ? "webm" : "jpg";
         const fd = new FormData();
-        fd.append("media", selectedFile);
+        fd.append("media", selectedFile, selectedFile.name || `status.${ext}`);
         const up = await api("/api/upload", { method: "POST", body: fd });
         media_url = up.url || up.mediaUrl || "";
-        type = selectedFile.type.startsWith("video/") ? "video" : selectedFile.type.startsWith("audio/") ? "audio" : "image";
-      } else if (!text_content) return;
+        type = mime.startsWith("video/") ? "video" : mime.startsWith("audio/") ? "audio" : "image";
+      } else if (!text_content) {
+        showPopupNotification("Empty Status", "Type text or choose/record media first.");
+        return;
+      }
+
       await api("/api/statuses", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          type, text_content, bg_color: BG_COLORS[colorIdx], media_url,
+          type,
+          text_content,
+          bg_color: BG_COLORS[colorIdx],
+          media_url,
           user_name: myProfile?.display_name || "User",
           user_avatar: myProfile?.avatar_url || ""
         })
       });
+
+      stopScStreams();
+      $("sc-caption-input").value = "";
+      $("sc-caption-wrap").style.display = "none";
       $("status-creator-modal").style.display = "none";
+      showPopupNotification("Status Posted", "Your 24-hour status is live!");
       await loadStatuses();
     } catch (err) {
       showPopupNotification("Status Error", err.message);
@@ -5156,9 +5292,8 @@ boot();
     }
   };
 })();
-
-
 </script>
+  
   <div id="status-viewer-modal">
   <div class="sv-progress-row" id="sv-bars"></div>
   <div class="sv-header">
@@ -5177,19 +5312,26 @@ boot();
 
 <div id="status-creator-modal">
   <div class="sv-header" style="padding:14px 16px;border-bottom:1px solid rgba(255,255,255,0.12);">
-    <button type="button" id="sc-close-btn" style="background:none;border:none;color:#fff;font-size:16px;cursor:pointer;">✕ Cancel</button>
+    <button type="button" id="sc-close-btn" style="background:rgba(255,255,255,0.12);border:none;color:#fff;padding:6px 12px;border-radius:12px;font-size:14px;cursor:pointer;">✕ Cancel</button>
     <strong>New Status (24h)</strong>
     <button type="button" id="sc-post-btn" style="background:#25d366;color:#000;border:none;padding:6px 14px;border-radius:14px;font-weight:700;cursor:pointer;">Post ➤</button>
   </div>
-  <div class="sv-stage" id="sc-preview-box" style="background:#075e54;">
+  <div class="sv-stage" id="sc-preview-box" style="background:#075e54;position:relative;">
     <textarea id="sc-text-input" placeholder="Type a status update..." style="width:90%;height:180px;background:transparent;border:none;color:#fff;font-size:24px;font-weight:700;text-align:center;outline:none;resize:none;"></textarea>
+    <video id="sc-live-cam" autoplay playsinline muted style="display:none;max-width:100%;max-height:68vh;border-radius:14px;"></video>
   </div>
-  <div style="padding:14px;display:flex;justify-content:center;gap:10px;background:#111;">
+  <div id="sc-caption-wrap" style="display:none;padding:8px 16px;background:#0b1116;">
+    <input id="sc-caption-input" placeholder="Add a caption..." style="width:100%;padding:9px 14px;border-radius:14px;border:1px solid rgba(255,255,255,0.2);background:#1a2630;color:#fff;outline:none;">
+  </div>
+  <div style="padding:12px 10px;display:flex;justify-content:center;gap:8px;flex-wrap:wrap;background:#111;">
     <button type="button" id="sc-color-btn" class="chip">🎨 Color</button>
-    <button type="button" id="sc-media-btn" class="chip">📷 Photo / Video / Audio</button>
+    <button type="button" id="sc-media-btn" class="chip">📁 Upload File</button>
+    <button type="button" id="sc-rec-audio-btn" class="chip">🎤 Record Voice</button>
+    <button type="button" id="sc-cam-btn" class="chip">📷 Camera</button>
+    <button type="button" id="sc-snap-btn" class="chip" style="display:none;background:#25d366;color:#000;">📸 Snap Photo</button>
+    <button type="button" id="sc-rec-vid-btn" class="chip" style="display:none;background:#ef4444;color:#fff;">● Rec Video</button>
     <input type="file" id="sc-file-input" accept="image/*,video/*,audio/*" hidden />
   </div>
 </div>
-
 </body>
 </html>
