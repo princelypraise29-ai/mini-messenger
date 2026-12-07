@@ -1008,7 +1008,278 @@ app.get('/api/groups/:groupId/sections/:sectionId/reviews', async (req, res) => 
     res.status(500).json({ error: err.message });
   }
 });
+// === GROUP PROFILE, MEMBER ROLES, GOVERNANCE & STRICT DM PRIVACY ===
+app.get('/group-profile.js', (req, res) => {
+  res.sendFile(__dirname + '/group-profile.js');
+});
 
+// Full Group Profile: details, members (with DM privacy flags), shared media & links
+app.get('/api/groups/:groupId/profile', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { data: myMem } = await supabaseAdmin
+      .from('group_members')
+      .select('role')
+      .eq('group_id', req.params.groupId)
+      .eq('user_id', user.id)
+      .single();
+
+    if (!myMem) return res.status(403).json({ error: 'Private group: membership required' });
+
+    const { data: group } = await supabaseAdmin
+      .from('groups')
+      .select('*')
+      .eq('id', req.params.groupId)
+      .single();
+
+    const { data: members } = await supabaseAdmin
+      .from('group_members')
+      .select('user_id, role, tier, joined_at')
+      .eq('group_id', req.params.groupId);
+
+    const memberIds = (members || []).map((m) => m.user_id);
+    const { data: profiles } = memberIds.length
+      ? await supabaseAdmin.from('profiles').select('id, display_name, avatar_url, bio').in('id', memberIds)
+      : { data: [] };
+
+    const { data: privList } = memberIds.length
+      ? await supabaseAdmin.from('user_privacy_settings').select('*').in('user_id', memberIds)
+      : { data: [] };
+
+    const profMap = new Map((profiles || []).map((p) => [p.id, p]));
+    const privMap = new Map((privList || []).map((p) => [p.user_id, p]));
+
+    const enrichedMembers = (members || []).map((m) => {
+      const p = profMap.get(m.user_id) || {};
+      const pr = privMap.get(m.user_id) || {};
+      return {
+        ...m,
+        display_name: p.display_name || 'Member',
+        avatar_url: p.avatar_url || '',
+        bio: p.bio || '',
+        allow_group_dm: Boolean(pr.allow_group_dm),
+        allow_universe_dm: Boolean(pr.allow_universe_dm),
+        allow_field_dm: Boolean(pr.allow_field_dm)
+      };
+    });
+
+    const { data: msgs } = await supabaseAdmin
+      .from('section_messages')
+      .select('id, msg_type, content, media_url, sender_name, created_at')
+      .eq('group_id', req.params.groupId)
+      .order('created_at', { ascending: false })
+      .limit(150);
+
+    const media = (msgs || []).filter((m) => m.media_url);
+    const links = (msgs || [])
+      .filter((m) => /https?:\/\/[^\s]+/i.test(m.content || ''))
+      .map((m) => ({
+        id: m.id,
+        url: (m.content.match(/https?:\/\/[^\s]+/i) || [''])[0],
+        sender_name: m.sender_name,
+        created_at: m.created_at
+      }));
+
+    res.json({ group, myRole: myMem.role, members: enrichedMembers, media, links });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin Only: Add new members to group
+app.post('/api/groups/:groupId/members', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { data: mem } = await supabaseAdmin
+      .from('group_members')
+      .select('role')
+      .eq('group_id', req.params.groupId)
+      .eq('user_id', user.id)
+      .single();
+
+    if (!mem || !['owner', 'admin'].includes(mem.role)) {
+      return res.status(403).json({ error: 'Only Admins can add members' });
+    }
+
+    const ids = Array.isArray(req.body.userIds) ? req.body.userIds : [];
+    const rows = ids.map((uid) => ({ group_id: req.params.groupId, user_id: uid, role: 'student', tier: 'free' }));
+    if (rows.length) {
+      await supabaseAdmin.from('group_members').upsert(rows, { onConflict: 'group_id,user_id' });
+      ids.forEach((uid) => io.emit(`group:refresh:${uid}`, { id: req.params.groupId }));
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin/Owner: Change member role (promote to admin/instructor or demote)
+app.patch('/api/groups/:groupId/members/:targetUid', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { data: mem } = await supabaseAdmin
+      .from('group_members')
+      .select('role')
+      .eq('group_id', req.params.groupId)
+      .eq('user_id', user.id)
+      .single();
+
+    if (!mem || !['owner', 'admin'].includes(mem.role)) {
+      return res.status(403).json({ error: 'Admin permission required' });
+    }
+
+    const { role } = req.body;
+    if (!['admin', 'instructor', 'student'].includes(role)) {
+      return res.status(400).json({ error: 'Invalid role' });
+    }
+
+    await supabaseAdmin
+      .from('group_members')
+      .update({ role })
+      .eq('group_id', req.params.groupId)
+      .eq('user_id', req.params.targetUid)
+      .neq('role', 'owner');
+
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+// Leave Group or Admin Remove Member
+app.delete('/api/groups/:groupId/members/:targetUid', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const targetUid = req.params.targetUid;
+    if (targetUid !== user.id) {
+      const { data: mem } = await supabaseAdmin
+        .from('group_members')
+        .select('role')
+        .eq('group_id', req.params.groupId)
+        .eq('user_id', user.id)
+        .single();
+      if (!mem || !['owner', 'admin'].includes(mem.role)) {
+        return res.status(403).json({ error: 'Admin permission required to remove members' });
+      }
+    }
+
+    await supabaseAdmin
+      .from('group_members')
+      .delete()
+      .eq('group_id', req.params.groupId)
+      .eq('user_id', targetUid)
+      .neq('role', 'owner');
+
+    io.emit(`group:refresh:${targetUid}`, { deleted: req.params.groupId });
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Owner Only: Transfer Group Ownership
+app.post('/api/groups/:groupId/transfer', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { newOwnerId } = req.body;
+    const { data: grp } = await supabaseAdmin.from('groups').select('owner_id').eq('id', req.params.groupId).single();
+    if (!grp || grp.owner_id !== user.id) return res.status(403).json({ error: 'Only current Owner can transfer ownership' });
+
+    await supabaseAdmin.from('groups').update({ owner_id: newOwnerId }).eq('id', req.params.groupId);
+    await supabaseAdmin.from('group_members').update({ role: 'admin' }).eq('group_id', req.params.groupId).eq('user_id', user.id);
+    await supabaseAdmin.from('group_members').update({ role: 'owner' }).eq('group_id', req.params.groupId).eq('user_id', newOwnerId);
+
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Owner Only: Permanently Delete Group
+app.delete('/api/groups/:groupId', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { data: grp } = await supabaseAdmin.from('groups').select('owner_id').eq('id', req.params.groupId).single();
+    if (!grp || grp.owner_id !== user.id) return res.status(403).json({ error: 'Only Owner can delete this group' });
+
+    await supabaseAdmin.from('groups').delete().eq('id', req.params.groupId);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Report Group
+app.post('/api/groups/:groupId/report', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+    await supabaseAdmin.from('group_reports').insert([{
+      group_id: req.params.groupId,
+      reporter_id: user.id,
+      reason: (req.body.reason || 'Reported by member').trim()
+    }]);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Strict User DM Privacy Settings (Group / Universe / Field)
+app.get('/api/privacy/dm', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+    const { data } = await supabaseAdmin.from('user_privacy_settings').select('*').eq('user_id', user.id).single();
+    res.json(data || { allow_group_dm: false, allow_universe_dm: false, allow_field_dm: false });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/privacy/dm', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+    const payload = {
+      user_id: user.id,
+      allow_group_dm: Boolean(req.body.allow_group_dm),
+      allow_universe_dm: Boolean(req.body.allow_universe_dm),
+      allow_field_dm: Boolean(req.body.allow_field_dm),
+      updated_at: new Date().toISOString()
+    };
+    await supabaseAdmin.from('user_privacy_settings').upsert([payload], { onConflict: 'user_id' });
+    res.json(payload);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Server-side verification before starting a DM from Group / Universe / Field
+app.post('/api/privacy/can-dm', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+    const { targetUserId, source } = req.body; // source: 'group' | 'universe' | 'field'
+    const { data: priv } = await supabaseAdmin.from('user_privacy_settings').select('*').eq('user_id', targetUserId).single();
+    const fieldMap = { group: 'allow_group_dm', universe: 'allow_universe_dm', field: 'allow_field_dm' };
+    const allowed = Boolean(priv && priv[fieldMap[source] || 'allow_group_dm']);
+    res.json({ allowed });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 server.listen(PORT, () => {
   console.log(`Super Messenger server running on port ${PORT}`);
 });
