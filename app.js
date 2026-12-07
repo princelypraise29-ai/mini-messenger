@@ -823,7 +823,9 @@ app.post('/api/groups/:groupId/sections/:sectionId/messages', async (req, res) =
 app.get('/course-studio.js', (req, res) => {
   res.sendFile(__dirname + '/course-studio.js');
 });
-
+  app.get('/luxury-spacing.css', (req, res) => {
+  res.sendFile(__dirname + '/luxury-spacing.css');
+});
 // Get all lessons + student completion status for a Module section
 app.get('/api/groups/:groupId/sections/:sectionId/lessons', async (req, res) => {
   try {
