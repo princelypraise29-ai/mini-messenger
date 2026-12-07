@@ -1,0 +1,167 @@
+/* === SUPER MESSENGER: LUXURY BREATHING ROOM & PREMIUM SPACING === */
+
+/* 1. Relaxed Global Typography */
+body {
+  line-height: 1.55;
+  letter-spacing: -0.01em;
+}
+
+/* 2. Airy Left Sidebar & Chat List */
+#sidebar {
+  width: 380px !important;
+}
+#app.workspace-mode #sidebar {
+  width: 335px !important;
+}
+.ios-nav {
+  padding: 18px 20px 14px !important;
+}
+.nav-top {
+  margin-bottom: 14px !important;
+  gap: 10px !important;
+}
+.search-box {
+  padding: 11px 16px !important;
+  border-radius: 14px !important;
+}
+#user-list {
+  padding: 8px 10px 104px !important;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.chat-row {
+  padding: 14px 14px !important;
+  gap: 14px !important;
+  border-radius: 16px !important;
+  border-bottom: none !important;
+}
+.row-name {
+  margin-bottom: 4px !important;
+  font-size: 15.5px !important;
+}
+.row-sub {
+  line-height: 1.4 !important;
+}
+
+/* 3. Spacious Chat Header, Messages & Composer */
+#chat-header {
+  padding: 14px 20px !important;
+  gap: 12px !important;
+}
+#messages {
+  padding: 22px 24px !important;
+  gap: 12px !important;
+}
+.msg-row {
+  max-width: 72% !important;
+}
+.bubble {
+  padding: 12px 16px 10px !important;
+  border-radius: 20px !important;
+  line-height: 1.52 !important;
+  font-size: 15px !important;
+}
+#composer {
+  padding: 12px 18px calc(14px + env(safe-area-inset-bottom)) !important;
+  gap: 12px !important;
+}
+.composer-pill {
+  padding: 6px 14px !important;
+  gap: 8px !important;
+}
+/* 4. Open & Organized Middle Group Sections Pane */
+#group-sections-pane {
+  width: 295px !important;
+}
+.gsp-header {
+  padding: 18px 18px 14px !important;
+}
+.gsp-list {
+  padding: 14px 12px !important;
+  gap: 8px !important;
+}
+.gsp-sec-row {
+  padding: 12px 14px !important;
+  border-radius: 15px !important;
+  font-size: 14px !important;
+}
+.gsp-footer {
+  padding: 14px !important;
+}
+
+/* 5. Executive Course Studio & Distraction-Free Student Classroom */
+.cc-curriculum {
+  width: 310px !important;
+}
+.cc-curr-head {
+  padding: 18px 18px 16px !important;
+  gap: 12px !important;
+}
+.cc-lesson-list {
+  padding: 14px 12px !important;
+  gap: 8px !important;
+}
+.cc-lesson-item {
+  padding: 13px 14px !important;
+  gap: 12px !important;
+}
+.cc-stage {
+  padding: 28px 34px 72px !important;
+}
+.cc-stage-inner {
+  max-width: 900px !important;
+  gap: 24px !important;
+}
+.cc-toolbar {
+  padding: 16px 20px !important;
+  border-radius: 20px !important;
+  gap: 14px !important;
+}
+.cc-lesson-card {
+  padding: 30px 32px !important;
+  border-radius: 22px !important;
+  line-height: 1.78 !important;
+}
+.cc-studio-box {
+  padding: 26px 28px !important;
+  gap: 20px !important;
+}
+.cc-rich-editor {
+  min-height: 200px !important;
+  padding: 18px !important;
+  line-height: 1.72 !important;
+}
+.cc-vault-grid {
+  gap: 16px !important;
+}
+.cc-resource-card {
+  padding: 16px 18px !important;
+}
+
+/* 6. Super Status Hub & Modals Breathing Room */
+.sidebar-tab-panel {
+  padding: 18px 18px 104px !important;
+}
+.ss-hub-hero {
+  padding: 18px !important;
+  margin-bottom: 16px !important;
+}
+.ss-mode-pills {
+  gap: 10px !important;
+  margin-bottom: 16px !important;
+}
+.ss-quick-pill {
+  padding: 12px 8px !important;
+  gap: 6px !important;
+}
+.ss-story-grid {
+  gap: 14px !important;
+}
+.setting-tile {
+  padding: 14px 16px !important;
+  gap: 12px !important;
+}
+.modal-card {
+  padding: 6px !important;
+}
