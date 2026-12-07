@@ -456,10 +456,18 @@ window.addEventListener("DOMContentLoaded", () => {
     }
   };
   async function selectGroupSection(sec) {
-    if (!activeDbGroup) return;
-    activeSection = sec;
-    activeConvoId = sec.id;
-    renderSectionsPane();
+  if (!activeDbGroup) return;
+  activeSection = sec;
+  activeConvoId = sec.id;
+  renderSectionsPane();
+
+  if (sec.section_type === "module" && typeof window.openCourseModuleRoom === "function") {
+    $("peer-name").textContent = `${activeDbGroup.name} · 📘 ${sec.title}`;
+    $("peer-status").textContent = "Course Module · Classroom";
+    return window.openCourseModuleRoom(activeDbGroup, sec);
+  } else if (typeof window.closeCourseModuleRoom === "function") {
+    window.closeCourseModuleRoom();
+  }
 
     const ico = SECTION_ICONS[sec.section_type] || "💬";
     $("peer-name").textContent = `${activeDbGroup.name} · ${ico} ${sec.title}`;
