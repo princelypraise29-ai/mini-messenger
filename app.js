@@ -563,13 +563,13 @@ app.get('/api/groups', async (req, res) => {
   }
 });
 
-// Create Parent Group + Auto-Create General Room (and Starter Modules if Academy Mode)
+// Create Parent Group + Auto-Create ONLY General Room
 app.post('/api/groups', async (req, res) => {
   try {
     const user = await getAuthUser(req);
     if (!user) return res.status(401).json({ error: 'Unauthorized' });
 
-    const { name, description, is_academy, learning_mode, slow_mode, memberIds } = req.body;
+    const { name, description, avatar_url, is_academy, learning_mode, slow_mode, memberIds } = req.body;
     if (!name?.trim()) return res.status(400).json({ error: 'Group name is required' });
 
     const { data: group, error: gErr } = await supabaseAdmin
@@ -577,6 +577,7 @@ app.post('/api/groups', async (req, res) => {
       .insert([{
         name: name.trim(),
         description: (description || '').trim(),
+        avatar_url: avatar_url || '',
         owner_id: user.id,
         is_academy: Boolean(is_academy),
         learning_mode: learning_mode || 'sequential',
@@ -587,7 +588,6 @@ app.post('/api/groups', async (req, res) => {
 
     if (gErr) return res.status(500).json({ error: gErr.message });
 
-    // Add owner + selected initial members
     const uniqueMembers = new Set([user.id, ...(Array.isArray(memberIds) ? memberIds : [])]);
     const memberRows = [...uniqueMembers].map((uid) => ({
       group_id: group.id,
@@ -597,21 +597,17 @@ app.post('/api/groups', async (req, res) => {
     }));
     await supabaseAdmin.from('group_members').insert(memberRows);
 
-    // Auto-create General Room + default Academy sections when Academy Mode is ON
-    const defaultSections = [
-      { group_id: group.id, title: 'General Room', section_type: 'general', position: 0, access_level: 'all' }
-    ];
-    if (group.is_academy) {
-      defaultSections.push(
-        { group_id: group.id, title: 'Announcements', section_type: 'announcements', position: 1, access_level: 'all' },
-        { group_id: group.id, title: 'Module 1: Orientation', section_type: 'module', position: 2, access_level: 'all' },
-        { group_id: group.id, title: 'Resource Library', section_type: 'resources', position: 3, access_level: 'all' },
-        { group_id: group.id, title: 'Instructors Lounge', section_type: 'instructor_only', position: 4, access_level: 'instructors' }
-      );
-    }
+    // Only create General Room automatically; Admin adds custom sections via "+ Add Section"
     const { data: createdSections } = await supabaseAdmin
       .from('group_sections')
-      .insert(defaultSections)
+      .insert([{
+        group_id: group.id,
+        title: 'General Room',
+        section_type: 'general',
+        icon: 'chat',
+        position: 0,
+        access_level: 'all'
+      }])
       .select();
 
     const fullGroup = { ...group, myRole: 'owner', myTier: 'premium', sections: createdSections || [] };
@@ -621,6 +617,43 @@ app.post('/api/groups', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
+// Admin: Update Group Name, Description, or Profile Picture
+app.patch('/api/groups/:groupId', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { data: mem } = await supabaseAdmin
+      .from('group_members')
+      .select('role')
+      .eq('group_id', req.params.groupId)
+      .eq('user_id', user.id)
+      .single();
+
+    if (!mem || !['owner', 'admin'].includes(mem.role)) {
+      return res.status(403).json({ error: 'Owner or Admin permission required' });
+    }
+
+    const allowed = {};
+    ['name', 'description', 'avatar_url', 'is_academy', 'learning_mode'].forEach((k) => {
+      if (req.body[k] !== undefined) allowed[k] = req.body[k];
+    });
+
+    const { data: updated, error } = await supabaseAdmin
+      .from('groups')
+      .update(allowed)
+      .eq('id', req.params.groupId)
+      .select()
+      .single();
+
+    if (error) return res.status(500).json({ error: error.message });
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Admin: Create a new section inside a group
 app.post('/api/groups/:groupId/sections', async (req, res) => {
   try {
