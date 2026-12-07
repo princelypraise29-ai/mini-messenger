@@ -916,6 +916,65 @@ app.post('/api/lessons/:lessonId/complete', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+// Student: Submit private feedback/review for a section (visible only to Admins/Instructors)
+app.post('/api/groups/:groupId/sections/:sectionId/reviews', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { rating, feedback, lesson_id, student_name } = req.body;
+    if (!feedback?.trim()) return res.status(400).json({ error: 'Feedback text is required' });
+
+    const { data, error } = await supabaseAdmin
+      .from('section_reviews')
+      .insert([{
+        group_id: req.params.groupId,
+        section_id: req.params.sectionId,
+        lesson_id: lesson_id || null,
+        student_id: user.id,
+        student_name: student_name || user.user_metadata?.full_name || 'Student',
+        rating: Number(rating || 5),
+        feedback: feedback.trim()
+      }])
+      .select()
+      .single();
+
+    if (error) return res.status(500).json({ error: error.message });
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin/Instructor: View private student reviews for a section
+app.get('/api/groups/:groupId/sections/:sectionId/reviews', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { data: mem } = await supabaseAdmin
+      .from('group_members')
+      .select('role')
+      .eq('group_id', req.params.groupId)
+      .eq('user_id', user.id)
+      .single();
+
+    if (!mem || !['owner', 'admin', 'instructor'].includes(mem.role)) {
+      return res.status(403).json({ error: 'Only Admins & Instructors can view section reviews' });
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from('section_reviews')
+      .select('*')
+      .eq('section_id', req.params.sectionId)
+      .order('created_at', { ascending: false });
+
+    if (error) return res.status(500).json({ error: error.message });
+    res.json(data || []);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 
 server.listen(PORT, () => {
   console.log(`Super Messenger server running on port ${PORT}`);
