@@ -819,6 +819,101 @@ app.post('/api/groups/:groupId/sections/:sectionId/messages', async (req, res) =
     res.status(500).json({ error: err.message });
   }
 });
+// === PHASE 4: SYSTEME.IO-STYLE COURSE STUDIO & STUDENT CLASSROOM API ===
+app.get('/course-studio.js', (req, res) => {
+  res.sendFile(__dirname + '/course-studio.js');
+});
+
+// Get all lessons + student completion status for a Module section
+app.get('/api/groups/:groupId/sections/:sectionId/lessons', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { data: lessons, error } = await supabaseAdmin
+      .from('section_lessons')
+      .select('*')
+      .eq('group_id', req.params.groupId)
+      .eq('section_id', req.params.sectionId)
+      .order('position', { ascending: true });
+
+    if (error) return res.status(500).json({ error: error.message });
+
+    const lessonIds = (lessons || []).map((l) => l.id);
+    let completedIds = [];
+    if (lessonIds.length) {
+      const { data: done } = await supabaseAdmin
+        .from('lesson_completions')
+        .select('lesson_id')
+        .eq('user_id', user.id)
+        .in('lesson_id', lessonIds);
+      completedIds = (done || []).map((d) => d.lesson_id);
+    }
+
+    res.json({ lessons: lessons || [], completedIds });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Instructor/Admin: Create or Update a Lesson inside a Module
+app.post('/api/groups/:groupId/sections/:sectionId/lessons', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { data: mem } = await supabaseAdmin
+      .from('group_members')
+      .select('role')
+      .eq('group_id', req.params.groupId)
+      .eq('user_id', user.id)
+      .single();
+
+    if (!mem || !['owner', 'admin', 'instructor'].includes(mem.role)) {
+      return res.status(403).json({ error: 'Instructor or Admin permission required' });
+    }
+
+    const { id, title, subtitle, video_url, body_html, font_family, materials, bonuses, position } = req.body;
+    const payload = {
+      group_id: req.params.groupId,
+      section_id: req.params.sectionId,
+      title: (title || 'Untitled Lesson').trim(),
+      subtitle: (subtitle || '').trim(),
+      video_url: video_url || '',
+      body_html: body_html || '',
+      font_family: font_family || 'Inter, system-ui, sans-serif',
+      materials: Array.isArray(materials) ? materials : [],
+      bonuses: Array.isArray(bonuses) ? bonuses : [],
+      position: Number(position ?? 0)
+    };
+
+    const query = id
+      ? supabaseAdmin.from('section_lessons').update(payload).eq('id', id).select().single()
+      : supabaseAdmin.from('section_lessons').insert([payload]).select().single();
+
+    const { data: saved, error } = await query;
+    if (error) return res.status(500).json({ error: error.message });
+    res.json(saved);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Student: Toggle Lesson Completion
+app.post('/api/lessons/:lessonId/complete', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    await supabaseAdmin
+      .from('lesson_completions')
+      .upsert([{ lesson_id: req.params.lessonId, user_id: user.id }], { onConflict: 'lesson_id,user_id' });
+
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 
 server.listen(PORT, () => {
   console.log(`Super Messenger server running on port ${PORT}`);
