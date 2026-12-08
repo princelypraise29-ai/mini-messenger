@@ -7,8 +7,8 @@ window.addEventListener("DOMContentLoaded", () => {
   const G_ABOUT = ["https://www", "googleapis", "com/drive/v3/about"].join(".");
 
   let googleClientId = "";
-  let driveToken = sessionStorage.getItem("sm_gdrive_token") || "";
-  let driveTokenExp = Number(sessionStorage.getItem("sm_gdrive_exp") || 0);
+  let driveToken = localStorage.getItem("sm_gdrive_token") || "";
+  let driveTokenExp = Number(localStorage.getItem("sm_gdrive_exp") || 0);
   let tokenClient = null;
 
   fetch("/api/config")
@@ -116,7 +116,7 @@ window.addEventListener("DOMContentLoaded", () => {
       storage: "google_drive"
     };
   }
-  function buildDriveCardElement(idSuffix = "") {
+    function buildDriveCardElement(idSuffix = "") {
     const card = document.createElement("div");
     card.id = "gdrive-vault-card" + idSuffix;
     card.className = "setting-tile";
@@ -141,7 +141,7 @@ window.addEventListener("DOMContentLoaded", () => {
     `;
     card.querySelector(".gdrive-connect-trigger").onclick = async () => {
       try {
-        await requestDriveAccess("consent");
+        await requestDriveAccess(hasValidDriveToken() ? "" : "consent");
         if (typeof showPopupNotification === "function") {
           showPopupNotification("Google Drive Connected", "Large videos and course files will now save directly to your Drive Vault.");
         }
@@ -149,13 +149,27 @@ window.addEventListener("DOMContentLoaded", () => {
         alert("Google Drive connection: " + err.message);
       }
     };
+    setTimeout(refreshDriveStorageCard, 50);
     return card;
   }
 
   async function refreshDriveStorageCard() {
     const linked = localStorage.getItem("sm_gdrive_linked") === "1";
-    const label = hasValidDriveToken() ? "✓ Connected" : linked ? "Reconnect Drive" : "Connect Drive";
+    const cachedEmail = localStorage.getItem("sm_gdrive_email") || "";
+    const cachedQuota = localStorage.getItem("sm_gdrive_quota") || "";
+    const cachedPct = localStorage.getItem("sm_gdrive_pct") || "0";
+
+    const label = (hasValidDriveToken() || linked) ? "✓ Connected" : "Connect Drive";
     document.querySelectorAll(".gdrive-connect-trigger").forEach(b => { b.textContent = label; });
+
+    if (linked && cachedEmail) {
+      document.querySelectorAll(".gdrive-status-sub").forEach(el => { el.textContent = `Connected as ${cachedEmail}`; });
+      if (cachedQuota) {
+        document.querySelectorAll(".gdrive-quota-wrap").forEach(el => { el.style.display = "block"; });
+        document.querySelectorAll(".gdrive-quota-text").forEach(el => { el.textContent = cachedQuota; });
+        document.querySelectorAll(".gdrive-quota-bar").forEach(el => { el.style.width = `${cachedPct}%`; });
+      }
+    }
 
     if (!hasValidDriveToken()) return;
     try {
@@ -169,9 +183,16 @@ window.addEventListener("DOMContentLoaded", () => {
           ? (Number(info.storageQuota.limit) / 1073741824).toFixed(0) + " GB"
           : "Unlimited";
         const pct = info.storageQuota.limit ? Math.min(100, Math.round((Number(info.storageQuota.usage) / Number(info.storageQuota.limit)) * 100)) : 10;
-        document.querySelectorAll(".gdrive-status-sub").forEach(el => { el.textContent = `Connected as ${info.user?.emailAddress || "Google Account"}`; });
+        const email = info.user?.emailAddress || cachedEmail || "Google Account";
+        const qText = `${usedGb} GB used of ${limitGb}`;
+
+        localStorage.setItem("sm_gdrive_email", email);
+        localStorage.setItem("sm_gdrive_quota", qText);
+        localStorage.setItem("sm_gdrive_pct", String(pct));
+
+        document.querySelectorAll(".gdrive-status-sub").forEach(el => { el.textContent = `Connected as ${email}`; });
         document.querySelectorAll(".gdrive-quota-wrap").forEach(el => { el.style.display = "block"; });
-        document.querySelectorAll(".gdrive-quota-text").forEach(el => { el.textContent = `${usedGb} GB used of ${limitGb}`; });
+        document.querySelectorAll(".gdrive-quota-text").forEach(el => { el.textContent = qText; });
         document.querySelectorAll(".gdrive-quota-bar").forEach(el => { el.style.width = `${pct}%`; });
       }
     } catch (_) {}
