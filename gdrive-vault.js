@@ -127,6 +127,19 @@ window.addEventListener("DOMContentLoaded", () => {
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
         <div>
           <div style="font-weight:800;font-size:14px;">☁️ Google Drive Primary Storage Vault</div>
+            // Inject "Google Drive Primary Storage Vault" Card dynamically whenever Settings or Chats & Storage renders
+  function ensureDriveCardInSettings() {
+    const settingsBody = document.querySelector("#settings-modal .modal-body");
+    if (!settingsBody || $("gdrive-vault-card")) return;
+
+    const card = document.createElement("div");
+    card.id = "gdrive-vault-card";
+    card.className = "setting-tile";
+    card.style.cssText = "flex-direction:column;align-items:stretch;gap:10px;border-color:var(--accent);background:var(--accent-soft);margin-bottom:10px;";
+    card.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+        <div>
+          <div style="font-weight:800;font-size:14px;">☁️ Google Drive Primary Storage Vault</div>
           <div id="gdrive-status-sub" style="font-size:12px;color:var(--muted);">15 GB Free (or 100 GB–2 TB+ with Google One) · Heavy course videos &amp; files</div>
         </div>
         <button type="button" id="gdrive-connect-btn" class="primary-btn" style="padding:7px 14px;font-size:12px;">Connect Drive</button>
@@ -154,9 +167,13 @@ window.addEventListener("DOMContentLoaded", () => {
       }
     };
 
-    if ($("settings-open-btn")) {
-      $("settings-open-btn").addEventListener("click", refreshDriveStorageCard);
-    }
+    refreshDriveStorageCard();
+  }
+
+  ensureDriveCardInSettings();
+  const settingsModalEl = $("settings-modal");
+  if (settingsModalEl) {
+    new MutationObserver(ensureDriveCardInSettings).observe(settingsModalEl, { childList: true, subtree: true, attributes: true });
   }
 
   async function refreshDriveStorageCard() {
