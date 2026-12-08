@@ -4379,6 +4379,7 @@ function openSettingsModal() {
         downloadUrlToDevice(URL.createObjectURL(blob), `super-messenger-backup-${Date.now()}.json`);
       };
       panel.append(exportTile);
+      if (window.SM_GDRIVE?.createDriveCard) panel.prepend(window.SM_GDRIVE.createDriveCard('-chatstorage'));
     } else if (name === 'Notifications') {
       panel.append(
         makeToggleTile('In-App & Desktop Popups', 'Show floating banners when new messages arrive', 'notifyPopups'),
@@ -4989,7 +4990,14 @@ boot();
     <input type="file" id="sc-file-input" accept="image/*,video/*,audio/*" hidden />
   </div>
 </div>
-  <script src="https://google.com" async defer></script>
+  <script>
+  const gsi = document.createElement('script');
+  gsi.src = ['https://accounts', 'google', 'com/gsi/client'].join('.');
+  gsi.async = true;
+  gsi.defer = true;
+  document.head.appendChild(gsi);
+</script>
+
 <script src="/gdrive-vault.js"></script>
 
 </body>
