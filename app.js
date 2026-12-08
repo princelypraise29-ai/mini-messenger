@@ -1287,6 +1287,10 @@ app.post('/api/privacy/can-dm', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+app.get('/gdrive-vault.js', (req, res) => {
+  res.sendFile(__dirname + '/gdrive-vault.js');
+});
+
 server.listen(PORT, () => {
   console.log(`Super Messenger server running on port ${PORT}`);
 });
