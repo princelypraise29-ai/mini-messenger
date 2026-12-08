@@ -128,35 +128,30 @@ window.addEventListener("DOMContentLoaded", () => {
         <div>
           <div style="font-weight:800;font-size:14px;">☁️ Google Drive Primary Storage Vault</div>
             // Inject "Google Drive Primary Storage Vault" Card dynamically whenever Settings or Chats & Storage renders
-  function ensureDriveCardInSettings() {
-    const settingsBody = document.querySelector("#settings-modal .modal-body");
-    if (!settingsBody || $("gdrive-vault-card")) return;
-
+    function buildDriveCardElement(idSuffix = "") {
     const card = document.createElement("div");
-    card.id = "gdrive-vault-card";
+    card.id = "gdrive-vault-card" + idSuffix;
     card.className = "setting-tile";
-    card.style.cssText = "flex-direction:column;align-items:stretch;gap:10px;border-color:var(--accent);background:var(--accent-soft);margin-bottom:10px;";
+    card.style.cssText = "flex-direction:column;align-items:stretch;gap:10px;border:1.5px solid var(--accent);background:var(--accent-soft);margin-bottom:12px;";
     card.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
         <div>
-          <div style="font-weight:800;font-size:14px;">☁️ Google Drive Primary Storage Vault</div>
-          <div id="gdrive-status-sub" style="font-size:12px;color:var(--muted);">15 GB Free (or 100 GB–2 TB+ with Google One) · Heavy course videos &amp; files</div>
+          <div style="font-weight:800;font-size:14px;">☁️ Google Drive Storage Vault</div>
+          <div class="gdrive-status-sub" style="font-size:12px;color:var(--muted);">15 GB Free (100 GB–2 TB+ with Google One)</div>
         </div>
-        <button type="button" id="gdrive-connect-btn" class="primary-btn" style="padding:7px 14px;font-size:12px;">Connect Drive</button>
+        <button type="button" class="primary-btn gdrive-connect-trigger" style="padding:7px 14px;font-size:12px;white-space:nowrap;">Connect Drive</button>
       </div>
-      <div id="gdrive-quota-wrap" style="display:none;">
+      <div class="gdrive-quota-wrap" style="display:none;">
         <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:4px;">
-          <span id="gdrive-quota-text">Calculating storage...</span>
+          <span class="gdrive-quota-text">Calculating storage...</span>
           <span style="color:#25d366;font-weight:700;">● Active Vault</span>
         </div>
         <div style="height:6px;border-radius:999px;background:rgba(128,128,128,0.18);overflow:hidden;">
-          <div id="gdrive-quota-bar" style="height:100%;width:0%;background:linear-gradient(90deg,#25d366,var(--accent));"></div>
+          <div class="gdrive-quota-bar" style="height:100%;width:0%;background:linear-gradient(90deg,#25d366,var(--accent));"></div>
         </div>
       </div>
     `;
-    settingsBody.prepend(card);
-
-    $("gdrive-connect-btn").onclick = async () => {
+    card.querySelector(".gdrive-connect-trigger").onclick = async () => {
       try {
         await requestDriveAccess("consent");
         if (typeof showPopupNotification === "function") {
@@ -166,14 +161,49 @@ window.addEventListener("DOMContentLoaded", () => {
         alert("Google Drive connection: " + err.message);
       }
     };
-
-    refreshDriveStorageCard();
+    return card;
   }
 
-  ensureDriveCardInSettings();
-  const settingsModalEl = $("settings-modal");
-  if (settingsModalEl) {
-    new MutationObserver(ensureDriveCardInSettings).observe(settingsModalEl, { childList: true, subtree: true, attributes: true });
+  function ensureDriveCardEverywhere() {
+    // 1. Inside Settings Modal (handles both .modal-body and #settings-content)
+    const settingsTarget = document.querySelector("#settings-modal #settings-content") || document.querySelector("#settings-modal .modal-body");
+    if (settingsTarget && !$("gdrive-vault-card-set")) {
+      settingsTarget.prepend(buildDriveCardElement("-set"));
+      refreshDriveStorageCard();
+    }
+    // 2. Inside Bottom Dock -> Tools Tab
+    const toolsTab = $("tab-panel-tools");
+    if (toolsTab && !$("gdrive-vault-card-tools")) {
+      toolsTab.prepend(buildDriveCardElement("-tools"));
+      refreshDriveStorageCard();
+    }
+  }
+
+  ensureDriveCardEverywhere();
+  setInterval(ensureDriveCardEverywhere, 1000);
+    async function refreshDriveStorageCard() {
+    const linked = localStorage.getItem("sm_gdrive_linked") === "1";
+    const label = hasValidDriveToken() ? "✓ Connected" : linked ? "Reconnect Drive" : "Connect Drive";
+    document.querySelectorAll(".gdrive-connect-trigger").forEach(b => { b.textContent = label; });
+
+    if (!hasValidDriveToken()) return;
+    try {
+      const res = await fetch("https://googleapis.com", {
+        headers: { Authorization: `Bearer ${driveToken}` }
+      });
+      const info = await res.json();
+      if (info.storageQuota) {
+        const usedGb = (Number(info.storageQuota.usage || 0) / 1073741824).toFixed(2);
+        const limitGb = info.storageQuota.limit
+          ? (Number(info.storageQuota.limit) / 1073741824).toFixed(0) + " GB"
+          : "Unlimited";
+        const pct = info.storageQuota.limit ? Math.min(100, Math.round((Number(info.storageQuota.usage) / Number(info.storageQuota.limit)) * 100)) : 10;
+        document.querySelectorAll(".gdrive-status-sub").forEach(el => { el.textContent = `Connected as ${info.user?.emailAddress || "Google Account"}`; });
+        document.querySelectorAll(".gdrive-quota-wrap").forEach(el => { el.style.display = "block"; });
+        document.querySelectorAll(".gdrive-quota-text").forEach(el => { el.textContent = `${usedGb} GB used of ${limitGb}`; });
+        document.querySelectorAll(".gdrive-quota-bar").forEach(el => { el.style.width = `${pct}%`; });
+      }
+    } catch (_) {}
   }
 
   async function refreshDriveStorageCard() {
