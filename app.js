@@ -33,8 +33,15 @@ const supabaseAdmin = createClient(
 app.get('/api/config', (req, res) => {
   res.json({
     supabaseUrl: process.env.SUPABASE_URL,
-    supabaseAnonKey: process.env.SUPABASE_ANON_KEY
+    supabaseAnonKey: process.env.SUPABASE_ANON_KEY,
+    googleClientId: process.env.GOOGLE_CLIENT_ID || ''
   });
+});
+
+app.get('/gdrive-vault.js', (req, res) => {
+  res.sendFile(__dirname + '/gdrive-vault.js');
+});
+
 });
 app.get('/status-dock.js', (req, res) => {
   res.sendFile(__dirname + '/status-dock.js');
