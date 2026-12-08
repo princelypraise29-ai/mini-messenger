@@ -41,8 +41,6 @@ app.get('/api/config', (req, res) => {
 app.get('/gdrive-vault.js', (req, res) => {
   res.sendFile(__dirname + '/gdrive-vault.js');
 });
-
-});
 app.get('/status-dock.js', (req, res) => {
   res.sendFile(__dirname + '/status-dock.js');
 });
