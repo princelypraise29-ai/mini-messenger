@@ -1291,9 +1291,7 @@ app.post('/api/privacy/can-dm', async (req, res) => {
 app.get('/gdrive-vault.js', (req, res) => {
   res.sendFile(__dirname + '/gdrive-vault.js');
 });
-// === PHASE 5: 2075 FIELD DISCOVERY STREAM & BESPOKE VIP UNIVERSES ===
-app.get('/fields-universe.js', (req, res) => {
-  res.sendFile(__dirname + '/fields-universe.js');
+require('./universe-routes')(app, supabaseAdmin, getAuthUser, io);
 });
 
 // 1. Public Field Stream + Universes Directory (Ranked by Neural Affinity & Velocity)
