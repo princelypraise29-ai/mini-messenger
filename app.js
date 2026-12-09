@@ -1291,6 +1291,240 @@ app.post('/api/privacy/can-dm', async (req, res) => {
 app.get('/gdrive-vault.js', (req, res) => {
   res.sendFile(__dirname + '/gdrive-vault.js');
 });
+// === PHASE 5: FIELDS & DISCOVER UNIVERSE API ===
+app.get('/fields-universe.js', (req, res) => {
+  res.sendFile(__dirname + '/fields-universe.js');
+});
+
+// Get Discover Universe Feed: Fields, Public Academies & Joined Status
+app.get('/api/universe/discover', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { data: fields } = await supabaseAdmin
+      .from('fields')
+      .select('*')
+      .order('member_count', { ascending: false });
+
+    const { data: myFields } = await supabaseAdmin
+      .from('field_members')
+      .select('field_id')
+      .eq('user_id', user.id);
+
+    const { data: publicAcademies } = await supabaseAdmin
+      .from('groups')
+      .select('id, name, description, avatar_url, is_academy, created_at')
+      .eq('is_public', true)
+      .order('created_at', { ascending: false })
+      .limit(30);
+
+    const { data: myGroups } = await supabaseAdmin
+      .from('group_members')
+      .select('group_id')
+      .eq('user_id', user.id);
+
+    res.json({
+      fields: fields || [],
+      joinedFieldIds: (myFields || []).map((f) => f.field_id),
+      publicAcademies: publicAcademies || [],
+      joinedGroupIds: (myGroups || []).map((g) => g.group_id)
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Create a New Niche Field
+app.post('/api/fields', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { name, category, tagline, accent_color } = req.body;
+    if (!name?.trim()) return res.status(400).json({ error: 'Field name is required' });
+
+    const { data: field, error } = await supabaseAdmin
+      .from('fields')
+      .insert([{
+        name: name.trim(),
+        category: (category || 'General').trim(),
+        tagline: (tagline || '').trim(),
+        accent_color: accent_color || '#38a1b6',
+        creator_id: user.id,
+        member_count: 1
+      }])
+      .select()
+      .single();
+
+    if (error) return res.status(500).json({ error: error.message });
+
+    await supabaseAdmin
+      .from('field_members')
+      .insert([{ field_id: field.id, user_id: user.id }]);
+
+    res.json(field);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Join a Field
+app.post('/api/fields/:fieldId/join', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    await supabaseAdmin
+      .from('field_members')
+      .upsert([{ field_id: req.params.fieldId, user_id: user.id }], { onConflict: 'field_id,user_id' });
+
+    const { count } = await supabaseAdmin
+      .from('field_members')
+      .select('*', { count: 'exact', head: true })
+      .eq('field_id', req.params.fieldId);
+
+    await supabaseAdmin
+      .from('fields')
+      .update({ member_count: count || 1 })
+      .eq('id', req.params.fieldId);
+
+    res.json({ ok: true, member_count: count || 1 });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Load Field Room: Posts & Members (with Strict Field DM Privacy Flags)
+app.get('/api/fields/:fieldId/room', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { data: field } = await supabaseAdmin
+      .from('fields')
+      .select('*')
+      .eq('id', req.params.fieldId)
+      .single();
+
+    const { data: posts } = await supabaseAdmin
+      .from('field_posts')
+      .select('*')
+      .eq('field_id', req.params.fieldId)
+      .order('created_at', { ascending: false })
+      .limit(60);
+
+    const { data: memRows } = await supabaseAdmin
+      .from('field_members')
+      .select('user_id')
+      .eq('field_id', req.params.fieldId)
+      .limit(50);
+
+    const uids = (memRows || []).map((m) => m.user_id);
+    const { data: profiles } = uids.length
+      ? await supabaseAdmin.from('profiles').select('id, display_name, avatar_url, bio').in('id', uids)
+      : { data: [] };
+
+    const { data: privs } = uids.length
+      ? await supabaseAdmin.from('user_privacy_settings').select('user_id, allow_field_dm').in('user_id', uids)
+      : { data: [] };
+
+    const privMap = new Map((privs || []).map((p) => [p.user_id, Boolean(p.allow_field_dm)]));
+    const members = (profiles || []).map((p) => ({
+      ...p,
+      allow_field_dm: privMap.get(p.id) || false
+    }));
+
+    res.json({ field, posts: posts || [], members });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Publish a Post / Insight inside a Field Room
+app.post('/api/fields/:fieldId/posts', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { content, tag, author_name, author_avatar } = req.body;
+    if (!content?.trim()) return res.status(400).json({ error: 'Post content is required' });
+
+    const { data: saved, error } = await supabaseAdmin
+      .from('field_posts')
+      .insert([{
+        field_id: req.params.fieldId,
+        author_id: user.id,
+        author_name: author_name || 'Explorer',
+        author_avatar: author_avatar || '',
+        content: content.trim(),
+        tag: tag || 'Insight'
+      }])
+      .select()
+      .single();
+
+    if (error) return res.status(500).json({ error: error.message });
+    io.emit(`field:post:${req.params.fieldId}`, saved);
+    res.json(saved);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Join a Public Academy from Discover Universe
+app.post('/api/groups/:groupId/join-public', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { data: grp } = await supabaseAdmin.from('groups').select('id, is_public').eq('id', req.params.groupId).single();
+    if (!grp || !grp.is_public) return res.status(403).json({ error: 'This group is private' });
+
+    await supabaseAdmin
+      .from('group_members')
+      .upsert([{ group_id: grp.id, user_id: user.id, role: 'student', tier: 'free' }], { onConflict: 'group_id,user_id' });
+
+    io.emit(`group:refresh:${user.id}`, { id: grp.id });
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+// Admin: Update Group Settings (including Public Universe Listing)
+app.patch('/api/groups/:groupId', async (req, res) => {
+  try {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { data: mem } = await supabaseAdmin
+      .from('group_members')
+      .select('role')
+      .eq('group_id', req.params.groupId)
+      .eq('user_id', user.id)
+      .single();
+
+    if (!mem || !['owner', 'admin'].includes(mem.role)) {
+      return res.status(403).json({ error: 'Owner or Admin permission required' });
+    }
+
+    const allowed = {};
+    ['name', 'description', 'avatar_url', 'is_academy', 'learning_mode', 'is_paused', 'is_public'].forEach((k) => {
+      if (req.body[k] !== undefined) allowed[k] = req.body[k];
+    });
+
+    const { data: updated, error } = await supabaseAdmin
+      .from('groups')
+      .update(allowed)
+      .eq('id', req.params.groupId)
+      .select()
+      .single();
+
+    if (error) return res.status(500).json({ error: error.message });
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 
 server.listen(PORT, () => {
   console.log(`Super Messenger server running on port ${PORT}`);
