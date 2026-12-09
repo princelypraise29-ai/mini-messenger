@@ -165,7 +165,7 @@ body {
 .modal-card {
   padding: 6px !important;
 }
-/* === MOBILE FULL-SCREEN WHATSAPP ALIGNMENT FIX === */
+/* 7. Mobile Full-Screen WhatsApp Alignment & Header Declutter */
 @media (max-width: 820px) {
   html, body, #app {
     width: 100vw !important;
@@ -173,7 +173,6 @@ body {
     overflow-x: hidden !important;
   }
 
-  /* 1. Inbox View (No active chat open): Sidebar 100%, Chat Stage hidden */
   #app:not(.in-chat) #sidebar {
     display: flex !important;
     width: 100vw !important;
@@ -185,11 +184,8 @@ body {
     display: none !important;
   }
 
-  /* 2. Active DM / Group View (.in-chat): Sidebar & Bottom Dock hidden, Chat Stage 100% */
   #app.in-chat #sidebar,
-  #app.workspace-mode.in-chat #sidebar {
-    display: none !important;
-  }
+  #app.workspace-mode.in-chat #sidebar,
   #app.in-chat #glass-bottom-nav {
     display: none !important;
   }
@@ -215,4 +211,80 @@ body {
   .msg-row {
     max-width: 84% !important;
   }
+
+  /* Hide crowded pills from top bar & idle composer */
+  #chat-header #auto-play-vn-toggle,
+  #chat-header #hf-toggle-btn,
+  #chat-header #fav-chat-toggle,
+  #composer:not(.is-recording):not(.auto-vn-active) #auto-vn-toggle {
+    display: none !important;
+  }
+  #chat-header .peer-meta {
+    flex: 1 !important;
+    min-width: 0 !important;
+  }
+}
+
+/* 8. Focus-Mode Composer: Zero Collisions When Recording or Auto-VN Is Active */
+#composer:has(#recording-bar[style*="flex"]),
+#composer:has(#recording-bar[style*="block"]),
+#composer.is-recording,
+#composer.auto-vn-active {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 10px 14px calc(12px + env(safe-area-inset-bottom)) !important;
+  gap: 10px !important;
+}
+
+#composer:has(#recording-bar[style*="flex"]) > #attach-btn,
+#composer:has(#recording-bar[style*="block"]) > #attach-btn,
+#composer.is-recording > #attach-btn,
+#composer.auto-vn-active > #attach-btn,
+#composer:has(#recording-bar[style*="flex"]) .composer-pill > #emoji-btn,
+#composer:has(#recording-bar[style*="block"]) .composer-pill > #emoji-btn,
+#composer.is-recording .composer-pill > #emoji-btn,
+#composer.auto-vn-active .composer-pill > #emoji-btn,
+#composer:has(#recording-bar[style*="flex"]) .composer-pill > #input,
+#composer:has(#recording-bar[style*="block"]) .composer-pill > #input,
+#composer.is-recording .composer-pill > #input,
+#composer.auto-vn-active .composer-pill > #input,
+#composer:has(#recording-bar[style*="flex"]) .composer-pill > #cam-btn,
+#composer:has(#recording-bar[style*="block"]) .composer-pill > #cam-btn,
+#composer.is-recording .composer-pill > #cam-btn,
+#composer.auto-vn-active .composer-pill > #cam-btn,
+#composer:has(#recording-bar[style*="flex"]) > #mic-btn,
+#composer:has(#recording-bar[style*="block"]) > #mic-btn,
+#composer.is-recording > #mic-btn,
+#composer.auto-vn-active > #mic-btn {
+  display: none !important;
+}
+
+#composer:has(#recording-bar[style*="flex"]) .composer-pill,
+#composer:has(#recording-bar[style*="block"]) .composer-pill,
+#composer.is-recording .composer-pill,
+#composer.auto-vn-active .composer-pill {
+  flex: 1 1 100% !important;
+  width: 100% !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 8px 14px !important;
+  gap: 10px !important;
+}
+
+#recording-bar {
+  flex: 1 1 auto !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  min-width: 0 !important;
+}
+
+#composer.auto-vn-active #auto-vn-toggle {
+  display: inline-flex !important;
+  flex: 1 1 auto !important;
+  justify-content: center !important;
+  padding: 8px 14px !important;
 }
