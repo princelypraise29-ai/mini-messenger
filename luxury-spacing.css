@@ -165,3 +165,44 @@ body {
 .modal-card {
   padding: 6px !important;
 }
+/* === MOBILE FULL-SCREEN WHATSAPP ALIGNMENT FIX === */
+@media (max-width: 768px) {
+  html, body, #app {
+    width: 100vw !important;
+    max-width: 100vw !important;
+    overflow-x: hidden !important;
+  }
+  #sidebar,
+  #app.workspace-mode #sidebar {
+    width: 100vw !important;
+    max-width: 100vw !important;
+    flex: 1 1 100% !important;
+    border-right: none !important;
+  }
+  #app:not(.in-chat) #chat-stage {
+    display: none !important;
+  }
+  #app.in-chat #sidebar {
+    display: none !important;
+  }
+  #app.in-chat #chat-stage {
+    width: 100vw !important;
+    max-width: 100vw !important;
+    flex: 1 1 100% !important;
+  }
+  .nav-top {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+  }
+  .large-title {
+    font-size: 18.5px !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+  .msg-row {
+    max-width: 84% !important;
+  }
+}
