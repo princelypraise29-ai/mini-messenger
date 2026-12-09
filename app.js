@@ -1590,7 +1590,7 @@ app.patch('/api/fields/:fieldId/members/:targetUid', async (req, res) => {
       return res.status(403).json({ error: 'Only the Universe Architect can assign Sub-Creator roles' });
     }
 
-    const { role } = req.body; // 'sub_creator' | 'citizen'
+    const { role } = req.body;
     if (!['sub_creator', 'citizen'].includes(role)) return res.status(400).json({ error: 'Invalid role' });
 
     await supabaseAdmin
@@ -1604,8 +1604,8 @@ app.patch('/api/fields/:fieldId/members/:targetUid', async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
+});
 
-      }])
       .select()
       .single();
 
