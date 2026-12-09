@@ -1604,7 +1604,6 @@ app.patch('/api/fields/:fieldId/members/:targetUid', async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
-});
 
       }])
       .select()
