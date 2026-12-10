@@ -143,7 +143,7 @@ window.addEventListener("DOMContentLoaded", () => {
   }
 
   document.addEventListener("click", e => {
-    if (e.target.closest('.glass-nav-btn[data-tab="universe"]')) loadUniverseHub();
+    // Discover Universe tab kept clean for upcoming dedicated module
   });
 
   async function loadUniverseHub() {
