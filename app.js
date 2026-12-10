@@ -44,6 +44,9 @@ app.get('/gdrive-vault.js', (req, res) => {
 app.get('/ui-polish-nav.js', (req, res) => {
   res.sendFile(__dirname + '/ui-polish-nav.js');
 });
+app.get('/x-field-status.js', (req, res) => {
+  res.sendFile(__dirname + '/x-field-status.js');
+});
 app.get('/status-dock.js', (req, res) => {
   res.sendFile(__dirname + '/status-dock.js');
 });
