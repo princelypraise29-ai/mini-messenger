@@ -211,4 +211,117 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
       res.status(500).json({ error: err.message });
     }
   });
+    // Follow / Unfollow a Creator on X-Style Field
+  app.post('/api/users/:targetId/follow', async (req, res) => {
+    try {
+      const user = await getAuthUser(req);
+      if (!user) return res.status(401).json({ error: 'Unauthorized' });
+      const targetId = req.params.targetId;
+      if (targetId === user.id) return res.status(400).json({ error: 'Cannot follow yourself' });
+
+      const { data: existing } = await supabaseAdmin
+        .from('user_follows')
+        .select('follower_id')
+        .eq('follower_id', user.id)
+        .eq('following_id', targetId)
+        .maybeSingle();
+
+      if (existing) {
+        await supabaseAdmin.from('user_follows').delete().eq('follower_id', user.id).eq('following_id', targetId);
+        return res.json({ following: false });
+      }
+      await supabaseAdmin.from('user_follows').insert([{ follower_id: user.id, following_id: targetId }]);
+      res.json({ following: true });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Get IDs of users current user follows
+  app.get('/api/users/following/ids', async (req, res) => {
+    try {
+      const user = await getAuthUser(req);
+      if (!user) return res.status(401).json({ error: 'Unauthorized' });
+      const { data } = await supabaseAdmin.from('user_follows').select('following_id').eq('follower_id', user.id);
+      res.json((data || []).map((r) => r.following_id));
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Reply or React to a Status (Delivers real-time DM to Status Owner)
+  app.post('/api/statuses/:statusId/reply', async (req, res) => {
+    try {
+      const user = await getAuthUser(req);
+      if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+      const { ownerId, message, statusPreview } = req.body;
+      if (!ownerId || !message?.trim()) return res.status(400).json({ error: 'Message required' });
+
+      const convoId = [user.id, ownerId].sort().join('_');
+      const fullText = `↪️ Replied to your status${statusPreview ? ` ("${statusPreview.slice(0, 40)}")` : ''}: ${message.trim()}`;
+
+      const { data: msg, error } = await supabaseAdmin
+        .from('messages')
+        .insert([{
+          convo_id: convoId,
+          sender_id: user.id,
+          receiver_id: ownerId,
+          content: fullText,
+          msg_type: 'text'
+        }])
+        .select()
+        .single();
+
+      if (error) return res.status(500).json({ error: error.message });
+      io.emit(`msg:${convoId}`, msg);
+      io.emit(`notify:${ownerId}`, msg);
+      res.json({ ok: true, msg });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Create Status (Text with bg/font, Photo, Video, or Voice Note)
+  app.post('/api/statuses', async (req, res) => {
+    try {
+      const user = await getAuthUser(req);
+      if (!user) return res.status(401).json({ error: 'Unauthorized' });
+      const { type, media_url, text_content, caption, bg_color, font_style, audio_url, user_name, user_avatar } = req.body;
+      const { data, error } = await supabaseAdmin
+        .from('statuses')
+        .insert([{
+          user_id: user.id,
+          user_name: user_name || user.user_metadata?.full_name || 'User',
+          user_avatar: user_avatar || '',
+          type: type || 'text',
+          media_url: media_url || '',
+          text_content: (text_content || '').trim(),
+          caption: (caption || '').trim(),
+          bg_color: bg_color || '#075e54',
+          font_style: font_style || 'sans',
+          audio_url: audio_url || ''
+        }])
+        .select()
+        .single();
+      if (error) return res.status(500).json({ error: error.message });
+      io.emit('status:new', data);
+      res.json(data);
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Delete Own Status
+  app.delete('/api/statuses/:statusId', async (req, res) => {
+    try {
+      const user = await getAuthUser(req);
+      if (!user) return res.status(401).json({ error: 'Unauthorized' });
+      await supabaseAdmin.from('statuses').delete().eq('id', req.params.statusId).eq('user_id', user.id);
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
 };
