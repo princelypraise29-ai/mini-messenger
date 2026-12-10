@@ -1,124 +1,126 @@
 window.addEventListener("DOMContentLoaded", () => {
   const $ = id => document.getElementById(id);
 
+  // Load Lucide Icons dynamically if not already loaded
+  if (!window.lucide) {
+    const ls = document.createElement("script");
+    ls.src = ["https://unpkg", "com/lucide@latest"].join(".");
+    ls.onload = () => window.lucide?.createIcons?.();
+    document.head.appendChild(ls);
+  }
+  const refreshIcons = () => { try { window.lucide?.createIcons?.(); } catch (_) {} };
+
   const DEFAULT_AVATAR = "data:image/svg+xml;utf8," + encodeURIComponent(
-    '<svg xmlns="http://w3.org" viewBox="0 0 80 80"><rect width="80" height="80" rx="40" fill="#38a1b6"/><circle cx="40" cy="31" r="14" fill="#fff"/><path d="M16 70c4-14 44-14 48 0" fill="#fff"/></svg>'
+    '<svg xmlns="http://w3.org" viewBox="0 0 80 80"><rect width="80" height="80" rx="40" fill="#3B82F6"/><circle cx="40" cy="31" r="14" fill="#fff"/><path d="M16 70c4-14 44-14 48 0" fill="#fff"/></svg>'
   );
 
   const UNIVERSE_THEMES = {
-    cyber_aqua: { label: "Cyber Aqua", bg: "linear-gradient(145deg, #06131a, #0e2a36)", accent: "#38bdf8" },
-    obsidian_gold: { label: "Obsidian Gold", bg: "linear-gradient(145deg, #0f0d0a, #271e12)", accent: "#f59e0b" },
-    royal_amethyst: { label: "Royal Amethyst", bg: "linear-gradient(145deg, #13091f, #291345)", accent: "#c084fc" },
-    emerald_horizon: { label: "Emerald Horizon", bg: "linear-gradient(145deg, #051711, #0c3326)", accent: "#34d399" },
-    solar_crimson: { label: "Solar Crimson", bg: "linear-gradient(145deg, #1a080c, #38111b)", accent: "#fb7185" }
+    cyber_aqua: { label: "Electric Cyan", bg: "linear-gradient(145deg, #05070B, #0D1321 55%, #121A2E)", accent: "#38BDF8" },
+    obsidian_gold: { label: "Obsidian Gold", bg: "linear-gradient(145deg, #05070B, #1A140B 55%, #2B2010)", accent: "#F59E0B" },
+    royal_amethyst: { label: "Quantum Violet", bg: "linear-gradient(145deg, #05070B, #160D29 55%, #241445)", accent: "#7C3AED" },
+    emerald_horizon: { label: "Emerald Matrix", bg: "linear-gradient(145deg, #05070B, #071D16 55%, #0D3326)", accent: "#10B981" },
+    solar_crimson: { label: "Solar Crimson", bg: "linear-gradient(145deg, #05070B, #210A11 55%, #38111D)", accent: "#F43F5E" }
   };
 
+  // Inject Holographic Obsidian Glass Design System (Matches Reference HTML)
   const st = document.createElement("style");
   st.textContent = `
-    /* 2075 Spatial Field Stream */
-    .u75-shell { display: flex; flex-direction: column; gap: 14px; }
-    .u75-banner {
-      padding: 16px 18px; border-radius: 22px;
-      background: linear-gradient(135deg, var(--accent-soft), rgba(56, 189, 248, 0.14));
-      border: 1px solid var(--out-border);
-      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    #tab-panel-universe {
+      background: radial-gradient(circle at top right, rgba(59,130,246,0.12), transparent 45%),
+                  radial-gradient(circle at bottom left, rgba(124,58,237,0.10), transparent 45%),
+                  #05070B !important;
+      color: #E2E8F0 !important;
     }
-    .u75-top-switch {
-      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
-      padding: 5px; border-radius: 16px; background: rgba(128,128,128,0.08); border: 1px solid var(--border);
+    .u-glass-panel {
+      background: rgba(13, 19, 33, 0.72);
+      backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
     }
-    .u75-seg-btn {
+    .u-glass-card {
+      position: relative;
+      background: rgba(18, 26, 46, 0.62);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+      border-radius: 22px; padding: 18px;
+      display: flex; flex-direction: column; gap: 14px;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s;
+    }
+    .u-glass-card:hover { transform: translateY(-2px); box-shadow: 0 16px 42px rgba(59, 130, 246, 0.16); }
+    .u-holo-border::before {
+      content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px;
+      background: linear-gradient(135deg, rgba(59,130,246,0.55), rgba(124,58,237,0.45), rgba(6,182,212,0.55));
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none;
+    }
+    .u-gradient-text {
+      background: linear-gradient(135deg, #38BDF8 0%, #60A5FA 50%, #A78BFA 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .u-top-switch {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 5px;
+      border-radius: 16px; background: rgba(9, 13, 22, 0.85); border: 1px solid rgba(255,255,255,0.08);
+    }
+    .u-seg-btn {
       padding: 9px 10px; border-radius: 12px; border: 0; background: transparent;
-      color: var(--text); font-size: 12.5px; font-weight: 800; transition: all 0.2s ease;
+      color: #94A3B8; font-size: 12.5px; font-weight: 700; display: inline-flex;
+      align-items: center; justify-content: center; gap: 6px; transition: all 0.2s;
     }
-    .u75-seg-btn.active {
-      background: var(--panel); color: var(--accent);
-      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+    .u-seg-btn.active {
+      background: linear-gradient(135deg, rgba(59,130,246,0.22), rgba(124,58,237,0.22));
+      color: #38BDF8; border: 1px solid rgba(56,189,248,0.35);
     }
-    .u75-affinity-bar { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
-    .u75-chip {
-      padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border);
-      background: var(--panel); color: var(--text); font-size: 11.5px; font-weight: 700; white-space: nowrap;
+    .u-affinity-bar { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 4px; }
+    .u-chip {
+      padding: 6px 13px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.1);
+      background: rgba(18, 26, 46, 0.65); color: #CBD5E1; font-size: 11.5px; font-weight: 600; white-space: nowrap;
     }
-    .u75-chip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
-
-    /* Spatial Post Card */
-    .u75-post {
-      padding: 16px; border-radius: 22px; background: var(--panel);
-      border: 1px solid var(--border); display: flex; flex-direction: column; gap: 12px;
-      box-shadow: 0 8px 26px rgba(15, 23, 42, 0.05);
-      transition: transform 0.2s ease, border-color 0.2s;
+    .u-chip.active {
+      background: linear-gradient(135deg, #3B82F6, #7C3AED);
+      color: #fff; border-color: transparent; box-shadow: 0 4px 16px rgba(59,130,246,0.35);
     }
-    .u75-post:hover { border-color: var(--accent); }
-    .u75-resonance {
-      font-size: 10.5px; font-weight: 800; padding: 3px 9px; border-radius: 999px;
-      background: rgba(37, 211, 102, 0.14); color: #16a34a; letter-spacing: 0.3px;
+    .u-resonance {
+      font-size: 10.5px; font-weight: 800; padding: 3px 10px; border-radius: 999px;
+      background: rgba(6, 182, 212, 0.16); color: #38BDF8; border: 1px solid rgba(56,189,248,0.3);
     }
-    body.dark-mode .u75-resonance { color: #4ade80; }
-    .u75-role-badge {
-      font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px;
-      text-transform: uppercase; letter-spacing: 0.4px;
+    .u-role-badge {
+      font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px; text-transform: uppercase;
     }
-    .u75-role-owner { background: linear-gradient(135deg, #f59e0b, #ea580c); color: #fff; }
-    .u75-role-sub { background: linear-gradient(135deg, #38bdf8, #6366f1); color: #fff; }
-    .u75-role-citizen { background: rgba(128,128,128,0.14); color: var(--muted); }
-
-    /* Reel (9:16) & Cinema (16:9) Media Containers */
-    .u75-media-reel {
-      width: 100%; max-height: 440px; aspect-ratio: 9 / 16; border-radius: 18px;
-      overflow: hidden; background: #05080c; margin: 0 auto;
+    .u-role-owner { background: linear-gradient(135deg, #F59E0B, #EA580C); color: #fff; }
+    .u-role-sub { background: linear-gradient(135deg, #3B82F6, #7C3AED); color: #fff; }
+    .u-role-citizen { background: rgba(255,255,255,0.08); color: #93C5FD; }
+    .u-media-reel { width: 100%; max-height: 430px; aspect-ratio: 9/16; border-radius: 16px; overflow: hidden; background: #05070B; }
+    .u-media-cinema { width: 100%; aspect-ratio: 16/9; border-radius: 16px; overflow: hidden; background: #05070B; }
+    .u-media-reel video, .u-media-cinema video, .u-media-cinema iframe, .u-media-img {
+      width: 100%; height: 100%; object-fit: cover; border: 0; border-radius: 16px; display: block;
     }
-    .u75-media-cinema {
-      width: 100%; aspect-ratio: 16 / 9; border-radius: 18px;
-      overflow: hidden; background: #05080c;
-    }
-    .u75-media-reel video, .u75-media-cinema video, .u75-media-cinema iframe, .u75-media-img {
-      width: 100%; height: 100%; object-fit: cover; border: 0; border-radius: 18px; display: block;
-    }
-    .u75-portal-btn {
-      width: 100%; padding: 11px 16px; border-radius: 15px;
-      border: 1px solid var(--out-border);
-      background: linear-gradient(135deg, var(--accent-soft), rgba(56, 189, 248, 0.16));
-      color: var(--text); font-weight: 800; font-size: 13px;
+    .u-portal-btn {
+      width: 100%; padding: 12px 16px; border-radius: 14px; border: 1px solid rgba(56,189,248,0.35);
+      background: linear-gradient(135deg, rgba(59,130,246,0.2), rgba(124,58,237,0.22));
+      color: #E2E8F0; font-weight: 750; font-size: 13px;
       display: flex; align-items: center; justify-content: space-between;
-      transition: transform 0.18s ease, box-shadow 0.2s;
     }
-    .u75-portal-btn:hover { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(56, 161, 182, 0.18); }
-    .u75-actions {
+    .u-actions {
       display: flex; align-items: center; justify-content: space-between; gap: 6px;
-      padding-top: 8px; border-top: 1px solid var(--border);
+      padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.07);
     }
-    .u75-act-btn {
-      flex: 1; padding: 7px 6px; border-radius: 11px; border: 0; background: transparent;
-      color: var(--muted); font-size: 12px; font-weight: 750; display: inline-flex;
-      align-items: center; justify-content: center; gap: 5px;
+    .u-act-btn {
+      flex: 1; padding: 8px 6px; border-radius: 11px; border: 0; background: transparent;
+      color: #94A3B8; font-size: 12px; font-weight: 650; display: inline-flex;
+      align-items: center; justify-content: center; gap: 6px;
     }
-    .u75-act-btn:hover { background: var(--accent-soft); color: var(--text); }
-
-    /* Fullscreen VIP Universe World Modal & Composer Modal */
-    #u75-universe-modal, #u75-composer-modal, #u75-launch-modal {
+    .u-act-btn:hover { background: rgba(59,130,246,0.14); color: #38BDF8; }
+    .u-modal-backdrop {
       display: none; position: fixed; inset: 0; z-index: 3550;
-      background: rgba(6, 10, 16, 0.72); backdrop-filter: blur(18px);
-      align-items: center; justify-content: center; padding: 14px;
+      background: rgba(5, 7, 11, 0.82); backdrop-filter: blur(18px);
+      align-items: center; justify-content: center; padding: 14px; color: #E2E8F0;
     }
-    #u75-universe-modal.open, #u75-composer-modal.open, #u75-launch-modal.open { display: flex; }
-    .u75-world-shell {
-      width: min(820px, 100%); height: min(90dvh, 800px); border-radius: 28px;
-      background: var(--bg); border: 1px solid rgba(255,255,255,0.16);
-      box-shadow: 0 28px 70px rgba(0,0,0,0.5); display: flex; flex-direction: column; overflow: hidden;
+    .u-modal-backdrop.open { display: flex; }
+    .u-dark-input {
+      width: 100%; padding: 10px 14px; border-radius: 12px;
+      background: rgba(9, 13, 22, 0.9); border: 1px solid rgba(255,255,255,0.12);
+      color: #E2E8F0; font-size: 13.5px; outline: none;
     }
-    .u75-world-hero {
-      padding: 20px 22px; color: #fff; display: flex; flex-direction: column; gap: 10px;
-    }
-    .u75-live-pulse {
-      display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px;
-      background: #ef4444; color: #fff; font-size: 11px; font-weight: 800; letter-spacing: 0.4px;
-    }
-    .u75-early-tag {
-      display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px;
-      background: rgba(245, 158, 11, 0.16); color: #f59e0b; font-size: 11px; font-weight: 800;
-    }
-    body.dark-mode .u75-world-shell { background: #0b1218 !important; }
   `;
   document.head.appendChild(st);
   const NICHES = ["All", "AI & Future", "Marketing & Funnels", "Tech & Software", "Business & Wealth", "Design & Creative", "Mindset"];
@@ -126,7 +128,7 @@ window.addEventListener("DOMContentLoaded", () => {
     universes: [],
     myMemberships: [],
     publicPosts: [],
-    viewMode: "field", // 'field' | 'universes'
+    viewMode: "field",
     selectedNiche: localStorage.getItem("sm_neural_niche") || "All"
   };
 
@@ -147,7 +149,7 @@ window.addEventListener("DOMContentLoaded", () => {
   async function loadUniverseHub() {
     const panel = $("tab-panel-universe");
     if (!panel) return;
-    panel.innerHTML = `<div style="text-align:center;padding:42px;color:var(--muted);">Synchronizing Neural Field...</div>`;
+    panel.innerHTML = `<div style="text-align:center;padding:48px;color:#93C5FD;font-weight:600;">Synchronizing Quantum Field...</div>`;
     try {
       const data = await window.api("/api/universe/discover");
       uState.universes = data.universes || [];
@@ -155,35 +157,35 @@ window.addEventListener("DOMContentLoaded", () => {
       uState.publicPosts = data.publicPosts || [];
       renderUniverseHub();
     } catch (err) {
-      panel.innerHTML = `<div style="padding:20px;color:#ef4444;font-weight:700;">${err.message}</div>`;
+      panel.innerHTML = `<div style="padding:20px;color:#F43F5E;font-weight:700;">${err.message}</div>`;
     }
   }
 
   function computeResonanceScore(post) {
     const cat = post.universe?.category || post.tag || "";
     const pref = localStorage.getItem("sm_neural_niche") || "All";
-    let score = 84 + ((post.sparks_count || 0) * 2) + ((post.reposts_count || 0) * 3);
-    if (pref !== "All" && cat.toLowerCase().includes(pref.toLowerCase())) score += 9;
+    let score = 86 + ((post.sparks_count || 0) * 2) + ((post.reposts_count || 0) * 3);
+    if (pref !== "All" && cat.toLowerCase().includes(pref.toLowerCase())) score += 8;
     return Math.min(99, score);
   }
 
   function renderRoleBadge(role) {
-    if (role === "owner") return `<span class="u75-role-badge u75-role-owner">👑 Architect</span>`;
-    if (role === "sub_creator") return `<span class="u75-role-badge u75-role-sub">⚡ Sub-Creator</span>`;
-    return `<span class="u75-role-badge u75-role-citizen">🌟 Citizen</span>`;
+    if (role === "owner") return `<span class="u-role-badge u-role-owner">Architect</span>`;
+    if (role === "sub_creator") return `<span class="u-role-badge u-role-sub">Inner Council</span>`;
+    return `<span class="u-role-badge u-role-citizen">Citizen</span>`;
   }
 
   function renderPostMedia(p) {
     if (!p.media_url) return "";
     if (p.media_type === "reel") {
-      return `<div class="u75-media-reel"><video src="${p.media_url}" controls playsinline loop></video></div>`;
+      return `<div class="u-media-reel"><video src="${p.media_url}" controls playsinline loop></video></div>`;
     }
     if (p.media_type === "video") {
       const yt = p.media_url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([\w-]+)/);
-      if (yt) return `<div class="u75-media-cinema"><iframe src="https://youtube.com{yt[1]}" allowfullscreen></iframe></div>`;
-      return `<div class="u75-media-cinema"><video src="${p.media_url}" controls playsinline></video></div>`;
+      if (yt) return `<div class="u-media-cinema"><iframe src="https://youtube.com{yt[1]}" allowfullscreen></iframe></div>`;
+      return `<div class="u-media-cinema"><video src="${p.media_url}" controls playsinline></video></div>`;
     }
-    return `<img class="u75-media-img" src="${p.media_url}" alt="">`;
+    return `<img class="u-media-img" src="${p.media_url}" alt="">`;
   }
 
   function renderUniverseHub() {
@@ -191,28 +193,34 @@ window.addEventListener("DOMContentLoaded", () => {
     if (!panel) return;
 
     panel.innerHTML = `
-      <div class="u75-shell">
-        <div class="u75-banner">
-          <div>
-            <div style="font-weight:850;font-size:16px;">🌌 Universe &amp; Field</div>
-            <div style="font-size:11.5px;color:var(--muted);">2075 Spatial Discovery &amp; VIP Creator Worlds</div>
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div class="u-glass-card u-holo-border" style="padding:18px;gap:10px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+            <div>
+              <div class="u-gradient-text" style="font-weight:800;font-size:18px;letter-spacing:-0.3px;">SUPER MESSENGER — UNIVERSE</div>
+              <div style="font-size:12px;color:#94A3B8;margin-top:2px;">Spatial Discovery Field &amp; Bespoke Creator Worlds</div>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button type="button" id="u75-new-post-btn" class="u-chip" style="cursor:pointer;">+ Drop</button>
+              <button type="button" id="u75-launch-univ-btn" class="u-chip active" style="cursor:pointer;">+ Universe</button>
+            </div>
           </div>
-          <div style="display:flex;gap:6px;">
-            <button type="button" id="u75-new-post-btn" class="secondary-btn" style="border-radius:999px;padding:7px 12px;font-size:12px;">+ Drop</button>
-            <button type="button" id="u75-launch-univ-btn" class="primary-btn" style="border-radius:999px;padding:7px 12px;font-size:12px;">+ Universe</button>
-          </div>
         </div>
 
-        <div class="u75-top-switch">
-          <button type="button" class="u75-seg-btn ${uState.viewMode === "field" ? "active" : ""}" id="u75-sw-field">⚡ Public Field Stream</button>
-          <button type="button" class="u75-seg-btn ${uState.viewMode === "universes" ? "active" : ""}" id="u75-sw-univ">🪐 VIP Universes (${uState.universes.length})</button>
+        <div class="u-top-switch">
+          <button type="button" class="u-seg-btn ${uState.viewMode === "field" ? "active" : ""}" id="u75-sw-field">
+            <i data-lucide="zap" style="width:15px;height:15px;"></i> Public Field
+          </button>
+          <button type="button" class="u-seg-btn ${uState.viewMode === "universes" ? "active" : ""}" id="u75-sw-univ">
+            <i data-lucide="orbit" style="width:15px;height:15px;"></i> VIP Universes (${uState.universes.length})
+          </button>
         </div>
 
-        <div class="u75-affinity-bar">
-          ${NICHES.map(n => `<button type="button" class="u75-chip ${uState.selectedNiche === n ? "active" : ""}" data-niche="${n}">${n}</button>`).join("")}
+        <div class="u-affinity-bar">
+          ${NICHES.map(n => `<button type="button" class="u-chip ${uState.selectedNiche === n ? "active" : ""}" data-niche="${n}">${n}</button>`).join("")}
         </div>
 
-        <div id="u75-stream-container" style="display:flex;flex-direction:column;gap:12px;"></div>
+        <div id="u75-stream-container" style="display:flex;flex-direction:column;gap:14px;"></div>
       </div>
     `;
 
@@ -230,11 +238,9 @@ window.addEventListener("DOMContentLoaded", () => {
     });
 
     const box = $("u75-stream-container");
-    if (uState.viewMode === "universes") {
-      renderUniversesDirectory(box);
-    } else {
-      renderPublicFieldFeed(box);
-    }
+    if (uState.viewMode === "universes") renderUniversesDirectory(box);
+    else renderPublicFieldFeed(box);
+    refreshIcons();
   }
 
   function renderPublicFieldFeed(box) {
@@ -245,52 +251,51 @@ window.addEventListener("DOMContentLoaded", () => {
     });
 
     if (!posts.length) {
-      box.innerHTML = `<div class="u75-post" style="text-align:center;padding:32px;color:var(--muted);font-size:13px;">No drops in this niche yet. Tap <b>+ Universe</b> to claim your Universe or <b>+ Drop</b> to publish the first Reel, Video, or Insight!</div>`;
+      box.innerHTML = `<div class="u-glass-card" style="text-align:center;padding:34px;color:#94A3B8;font-size:13px;">No transmissions in this sector yet. Tap <b>+ Universe</b> to ignite your world or <b>+ Drop</b> to broadcast!</div>`;
       return;
     }
 
     posts.forEach(p => {
       const card = document.createElement("div");
-      card.className = "u75-post";
+      card.className = "u-glass-card u-holo-border";
       const matchPct = computeResonanceScore(p);
-      const portalLabel = p.portal_cta || (p.universe ? `Enter ${p.universe.name} Universe` : "");
+      const portalLabel = p.portal_cta || (p.universe ? `Enter ${p.universe.name}` : "");
 
       card.innerHTML = `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-          <div style="display:flex;align-items:center;gap:9px;min-width:0;">
-            <img src="${p.author_avatar || DEFAULT_AVATAR}" style="width:36px;height:36px;border-radius:50%;object-fit:cover;">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+            <img src="${p.author_avatar || DEFAULT_AVATAR}" style="width:38px;height:38px;border-radius:50%;object-fit:cover;border:1px solid rgba(56,189,248,0.4);">
             <div style="min-width:0;">
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <strong style="font-size:14px;">${p.author_name || "Creator"}</strong>
+                <strong style="font-size:14px;color:#F8FAFC;">${p.author_name || "Creator"}</strong>
                 ${renderRoleBadge(p.author_role)}
               </div>
-              <div style="font-size:11.5px;color:var(--muted);">${p.universe?.name || "Public Field"} · ${new Date(p.created_at).toLocaleDateString()}</div>
+              <div style="font-size:11.5px;color:#94A3B8;">${p.universe?.name || "Public Field"} · ${new Date(p.created_at).toLocaleDateString()}</div>
             </div>
           </div>
-          <span class="u75-resonance">${matchPct}% Match</span>
+          <span class="u-resonance">${matchPct}% Affinity</span>
         </div>
 
-        ${p.content ? `<div style="font-size:14.5px;line-height:1.6;">${p.content}</div>` : ""}
+        ${p.content ? `<div style="font-size:14.5px;line-height:1.65;color:#E2E8F0;">${p.content}</div>` : ""}
         ${renderPostMedia(p)}
 
         ${portalLabel && p.field_id ? `
-          <button type="button" class="u75-portal-btn" data-portal-id="${p.field_id}">
-            <span>🪐 ${portalLabel}</span>
-            <span>Enter VIP →</span>
+          <button type="button" class="u-portal-btn" data-portal-id="${p.field_id}">
+            <span style="display:inline-flex;align-items:center;gap:7px;"><i data-lucide="orbit" style="width:16px;height:16px;color:#38BDF8;"></i> ${portalLabel}</span>
+            <span style="color:#38BDF8;">Enter VIP →</span>
           </button>
         ` : ""}
 
-        <div class="u75-actions">
-          <button type="button" class="u75-act-btn" data-spark="${p.id}">⚡ Spark (${p.sparks_count || 0})</button>
-          <button type="button" class="u75-act-btn" data-comment="${p.id}">💬 Discuss</button>
-          <button type="button" class="u75-act-btn" data-repost="${p.id}">🔁 Amplify (${p.reposts_count || 0})</button>
+        <div class="u-actions">
+          <button type="button" class="u-act-btn" data-spark="${p.id}"><i data-lucide="zap" style="width:15px;height:15px;"></i> Spark (${p.sparks_count || 0})</button>
+          <button type="button" class="u-act-btn" data-comment="${p.id}"><i data-lucide="message-square" style="width:15px;height:15px;"></i> Discuss</button>
+          <button type="button" class="u-act-btn" data-repost="${p.id}"><i data-lucide="repeat-2" style="width:15px;height:15px;"></i> Amplify (${p.reposts_count || 0})</button>
         </div>
         <div id="u75-comments-${p.id}" style="display:none;flex-direction:column;gap:8px;padding-top:8px;"></div>
       `;
 
       const portalBtn = card.querySelector("[data-portal-id]");
       if (portalBtn) portalBtn.onclick = () => enterVipUniverse(portalBtn.dataset.portalId);
-
       wirePostInteractions(card, p);
       box.appendChild(card);
     });
@@ -302,7 +307,7 @@ window.addEventListener("DOMContentLoaded", () => {
     );
 
     if (!filtered.length) {
-      box.innerHTML = `<div class="u75-post" style="text-align:center;padding:32px;color:var(--muted);font-size:13px;">No Universes in this category yet. Tap <b>+ Universe</b> above to create yours!</div>`;
+      box.innerHTML = `<div class="u-glass-card" style="text-align:center;padding:34px;color:#94A3B8;font-size:13px;">No VIP Universes in this sector yet. Tap <b>+ Universe</b> above to create yours!</div>`;
       return;
     }
 
@@ -310,28 +315,25 @@ window.addEventListener("DOMContentLoaded", () => {
       const theme = UNIVERSE_THEMES[u.theme_preset] || UNIVERSE_THEMES.cyber_aqua;
       const myRole = joinedMap.get(u.id);
       const card = document.createElement("div");
-      card.className = "u75-post";
-      card.style.borderColor = theme.accent;
+      card.className = "u-glass-card u-holo-border";
       card.innerHTML = `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-          <span class="u75-chip" style="border-color:${theme.accent};color:${theme.accent};">${u.category || "Universe"}</span>
-          ${u.is_live ? `<span class="u75-live-pulse">● LIVE NOW</span>` : `<span style="font-size:11.5px;color:var(--muted);">👥 ${u.member_count || 1} Citizens</span>`}
+          <span class="u-chip" style="border-color:${theme.accent};color:${theme.accent};">${u.category || "Universe"}</span>
+          ${u.is_live ? `<span style="padding:3px 10px;border-radius:999px;background:#EF4444;color:#fff;font-size:11px;font-weight:800;">● LIVE NOW</span>` : `<span style="font-size:11.5px;color:#94A3B8;">${u.member_count || 1} Citizens</span>`}
         </div>
         <div>
-          <div style="font-weight:850;font-size:16px;">🪐 ${u.name}</div>
-          <div style="font-size:12.5px;color:var(--muted);margin-top:3px;">${u.tagline || "Exclusive creator world & VIP inner circle"}</div>
+          <div class="u-gradient-text" style="font-weight:800;font-size:17px;">${u.name}</div>
+          <div style="font-size:12.5px;color:#94A3B8;margin-top:4px;line-height:1.5;">${u.tagline || "Exclusive creator world & VIP inner circle"}</div>
         </div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:4px;">
           <span style="font-size:12px;font-weight:800;color:${theme.accent};">${u.price_label || "Open VIP Access"}</span>
-          <button type="button" class="primary-btn" style="padding:8px 16px;font-size:12.5px;background:${theme.accent};" data-open-univ="${u.id}">
-            ${myRole ? "Enter Universe ›" : "Join VIP Universe ›"}
+          <button type="button" class="u-chip active" style="cursor:pointer;padding:8px 16px;" data-open-univ="${u.id}">
+            ${myRole ? "Enter Universe →" : "Join VIP Universe →"}
           </button>
         </div>
       `;
       card.querySelector("[data-open-univ]").onclick = async () => {
-        if (!myRole) {
-          await window.api(`/api/fields/${u.id}/join`, { method: "POST" });
-        }
+        if (!myRole) await window.api(`/api/fields/${u.id}/join`, { method: "POST" });
         enterVipUniverse(u.id);
       };
       box.appendChild(card);
@@ -347,7 +349,8 @@ window.addEventListener("DOMContentLoaded", () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "spark" })
         });
-        sparkBtn.textContent = `⚡ Spark (${res.sparks_count})`;
+        sparkBtn.innerHTML = `<i data-lucide="zap" style="width:15px;height:15px;"></i> Spark (${res.sparks_count})`;
+        refreshIcons();
       };
     }
 
@@ -359,7 +362,8 @@ window.addEventListener("DOMContentLoaded", () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "repost" })
         });
-        repBtn.textContent = `🔁 Amplify (${res.reposts_count})`;
+        repBtn.innerHTML = `<i data-lucide="repeat-2" style="width:15px;height:15px;"></i> Amplify (${res.reposts_count})`;
+        refreshIcons();
       };
     }
 
@@ -370,13 +374,13 @@ window.addEventListener("DOMContentLoaded", () => {
         const isOpen = comBox.style.display === "flex";
         comBox.style.display = isOpen ? "none" : "flex";
         if (isOpen) return;
-        comBox.innerHTML = `<div style="font-size:12px;color:var(--muted);">Loading discussion...</div>`;
+        comBox.innerHTML = `<div style="font-size:12px;color:#94A3B8;">Loading discussion...</div>`;
         const comments = await window.api(`/api/field-posts/${p.id}/comments`);
         comBox.innerHTML = `
-          ${comments.map(c => `<div style="padding:8px 12px;border-radius:12px;background:rgba(128,128,128,0.08);font-size:12.5px;"><b>${c.author_name}:</b> ${c.content}</div>`).join("")}
+          ${comments.map(c => `<div style="padding:9px 12px;border-radius:12px;background:rgba(9,13,22,0.8);font-size:12.5px;"><b style="color:#38BDF8;">${c.author_name}:</b> ${c.content}</div>`).join("")}
           <div style="display:flex;gap:6px;">
-            <input class="field-input" style="padding:7px 10px;font-size:12.5px;" placeholder="Add to discussion...">
-            <button type="button" class="primary-btn" style="padding:7px 12px;font-size:12px;">Send</button>
+            <input class="u-dark-input" placeholder="Transmit reply...">
+            <button type="button" class="u-chip active" style="cursor:pointer;">Send</button>
           </div>
         `;
         const inp = comBox.querySelector("input");
@@ -397,43 +401,25 @@ window.addEventListener("DOMContentLoaded", () => {
   // Launch New VIP Universe Modal
   const launchModal = document.createElement("div");
   launchModal.id = "u75-launch-modal";
+  launchModal.className = "u-modal-backdrop";
   launchModal.innerHTML = `
-    <div style="width:min(440px,100%);border-radius:26px;background:var(--panel);border:1px solid var(--border);padding:24px;display:flex;flex-direction:column;gap:14px;">
+    <div class="u-glass-card u-holo-border" style="width:min(450px,100%);background:#0D1321;">
       <div style="display:flex;justify-content:space-between;align-items:center;">
-        <h3 style="margin:0;">🪐 Launch Your Bespoke Universe</h3>
-        <button type="button" id="u75-l-close" class="pill-btn">✕</button>
+        <h3 class="u-gradient-text" style="margin:0;font-size:18px;">Ignite Your Bespoke Universe</h3>
+        <button type="button" id="u75-l-close" class="u-chip" style="cursor:pointer;">✕</button>
       </div>
-      <div>
-        <label style="font-size:12px;font-weight:700;">Universe Name *</label>
-        <input id="u75-l-name" class="field-input" placeholder="e.g. Apex AI & Funnel Empire">
-      </div>
+      <input id="u75-l-name" class="u-dark-input" placeholder="Universe Name (e.g. Apex AI & Funnel Empire)">
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-        <div>
-          <label style="font-size:12px;font-weight:700;">Primary Niche</label>
-          <select id="u75-l-cat" class="field-select">
-            ${NICHES.filter(n => n !== "All").map(n => `<option value="${n}">${n}</option>`).join("")}
-          </select>
-        </div>
-        <div>
-          <label style="font-size:12px;font-weight:700;">World Glass Theme</label>
-          <select id="u75-l-theme" class="field-select">
-            ${Object.entries(UNIVERSE_THEMES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join("")}
-          </select>
-        </div>
+        <select id="u75-l-cat" class="u-dark-input">${NICHES.filter(n => n !== "All").map(n => `<option value="${n}">${n}</option>`).join("")}</select>
+        <select id="u75-l-theme" class="u-dark-input">${Object.entries(UNIVERSE_THEMES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join("")}</select>
       </div>
-      <div>
-        <label style="font-size:12px;font-weight:700;">Tagline &amp; VIP Promise</label>
-        <input id="u75-l-tag" class="field-input" placeholder="What VIP citizens gain inside your world...">
-      </div>
-      <div class="setting-tile">
-        <div>
-          <div style="font-weight:750;">💎 Paid Subscription Universe</div>
-          <div style="font-size:12px;color:var(--muted);">Monetize your inner circle &amp; early-access drops</div>
-        </div>
+      <input id="u75-l-tag" class="u-dark-input" placeholder="Tagline & VIP Promise...">
+      <label style="display:flex;align-items:center;justify-content:space-between;font-size:13px;padding:8px 4px;">
+        <span>Paid Subscription Universe</span>
         <input type="checkbox" id="u75-l-paid">
-      </div>
-      <input id="u75-l-price" class="field-input" style="display:none;" placeholder="Subscription Price Label (e.g. $29/mo or ₦15,000/mo)">
-      <button type="button" id="u75-l-submit" class="primary-btn" style="width:100%;">Ignite Universe 🚀</button>
+      </label>
+      <input id="u75-l-price" class="u-dark-input" style="display:none;" placeholder="Subscription Price (e.g. $29/mo or ₦15,000/mo)">
+      <button type="button" id="u75-l-submit" class="u-chip active" style="width:100%;padding:11px;font-size:13.5px;cursor:pointer;">Launch Universe →</button>
     </div>
   `;
   document.body.appendChild(launchModal);
@@ -450,7 +436,7 @@ window.addEventListener("DOMContentLoaded", () => {
         name,
         category: $("u75-l-cat").value,
         theme_preset: themeKey,
-        accent_color: UNIVERSE_THEMES[themeKey]?.accent || "#38bdf8",
+        accent_color: UNIVERSE_THEMES[themeKey]?.accent || "#38BDF8",
         tagline: $("u75-l-tag").value.trim(),
         is_paid: $("u75-l-paid").checked,
         price_label: $("u75-l-price").value.trim() || "$19/mo VIP"
@@ -460,40 +446,36 @@ window.addEventListener("DOMContentLoaded", () => {
     await loadUniverseHub();
     enterVipUniverse(created.id);
   };
-  // Multi-Format Drop Composer (Text, Image, 9:16 Reel, 16:9 Cinema Video, Portal CTA & Early Access)
+
+  // Multi-Format Drop Composer Modal
   const compModal = document.createElement("div");
   compModal.id = "u75-composer-modal";
+  compModal.className = "u-modal-backdrop";
   compModal.innerHTML = `
-    <div style="width:min(460px,100%);border-radius:26px;background:var(--panel);border:1px solid var(--border);padding:24px;display:flex;flex-direction:column;gap:12px;">
+    <div class="u-glass-card u-holo-border" style="width:min(460px,100%);background:#0D1321;">
       <div style="display:flex;justify-content:space-between;align-items:center;">
-        <h3 style="margin:0;" id="u75-c-title">⚡ Publish Drop</h3>
-        <button type="button" id="u75-c-close" class="pill-btn">✕</button>
+        <h3 class="u-gradient-text" style="margin:0;font-size:18px;" id="u75-c-title">Publish Drop</h3>
+        <button type="button" id="u75-c-close" class="u-chip" style="cursor:pointer;">✕</button>
       </div>
-      <div id="u75-c-univ-row">
-        <label style="font-size:12px;font-weight:700;">Link to Your Universe (Optional)</label>
-        <select id="u75-c-univ-sel" class="field-select"></select>
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-        <select id="u75-c-type" class="field-select">
-          <option value="text">✍️ Spatial Text Drop</option>
-          <option value="image">🖼️ High-Res Image</option>
-          <option value="reel">📱 Vertical Reel (9:16)</option>
-          <option value="video">🎬 Cinema Video (16:9)</option>
+      <div id="u75-c-univ-row"><select id="u75-c-univ-sel" class="u-dark-input"></select></div>
+      <div style="display:grid;grid-template-columns:1fr auto;gap:8px;">
+        <select id="u75-c-type" class="u-dark-input">
+          <option value="text">Spatial Text Drop</option>
+          <option value="image">High-Res Image</option>
+          <option value="reel">Vertical Reel (9:16)</option>
+          <option value="video">Cinema Video (16:9)</option>
         </select>
-        <button type="button" id="u75-c-up-btn" class="secondary-btn">⬆️ Upload Media</button>
+        <button type="button" id="u75-c-up-btn" class="u-chip" style="cursor:pointer;">⬆️ Upload</button>
         <input type="file" id="u75-c-file" accept="image/*,video/*" hidden>
       </div>
-      <input id="u75-c-media-url" class="field-input" placeholder="Media URL (auto-filled on upload or paste YouTube link)">
-      <textarea id="u75-c-body" class="field-textarea" rows="3" placeholder="Share your insight, story, or announcement..."></textarea>
-      <input id="u75-c-cta" class="field-input" placeholder="Optional Portal Button Text (e.g. Enter My VIP Universe →)">
-      <div class="setting-tile" id="u75-c-early-row" style="display:none;">
-        <div>
-          <div style="font-weight:700;">⏳ VIP Early-Access Drop</div>
-          <div style="font-size:11.5px;color:var(--muted);">Exclusive to Universe members before public release</div>
-        </div>
+      <input id="u75-c-media-url" class="u-dark-input" placeholder="Media URL or YouTube link...">
+      <textarea id="u75-c-body" class="u-dark-input" rows="3" placeholder="Write your transmission..."></textarea>
+      <input id="u75-c-cta" class="u-dark-input" placeholder="Optional Portal Button Text (e.g. Enter My VIP Universe →)">
+      <label id="u75-c-early-row" style="display:none;align-items:center;justify-content:space-between;font-size:12.5px;">
+        <span>⏳ VIP Early-Access Drop</span>
         <input type="checkbox" id="u75-c-early">
-      </div>
-      <button type="button" id="u75-c-submit" class="primary-btn" style="width:100%;">Broadcast Drop ➤</button>
+      </label>
+      <button type="button" id="u75-c-submit" class="u-chip active" style="width:100%;padding:11px;font-size:13.5px;cursor:pointer;">Broadcast Drop →</button>
     </div>
   `;
   document.body.appendChild(compModal);
@@ -511,19 +493,18 @@ window.addEventListener("DOMContentLoaded", () => {
       if (file.type.startsWith("video/") && $("u75-c-type").value === "text") $("u75-c-type").value = "reel";
       if (file.type.startsWith("image/")) $("u75-c-type").value = "image";
     } finally {
-      $("u75-c-up-btn").textContent = "⬆️ Upload Media";
+      $("u75-c-up-btn").textContent = "⬆️ Upload";
     }
   };
 
   let composerContext = { scope: "public_field", fixedFieldId: null, onDone: null };
   function openFieldComposer(scope, fixedFieldId = null, onDone = null, role = "owner") {
     composerContext = { scope, fixedFieldId, onDone };
-    $("u75-c-title").textContent = scope === "vip_universe" ? "🪐 Post Inside VIP Universe" : "⚡ Drop to Public Field";
+    $("u75-c-title").textContent = scope === "vip_universe" ? "Post Inside VIP Universe" : "Drop to Public Field";
     $("u75-c-univ-row").style.display = fixedFieldId ? "none" : "block";
     $("u75-c-early-row").style.display = scope === "vip_universe" && ["owner", "sub_creator"].includes(role) ? "flex" : "none";
     $("u75-c-cta").style.display = scope === "public_field" ? "block" : "none";
 
-    // Restrict ordinary citizens inside VIP Universe to Text & Image only
     const typeSel = $("u75-c-type");
     [...typeSel.options].forEach(opt => {
       opt.disabled = scope === "vip_universe" && role === "citizen" && ["reel", "video"].includes(opt.value);
@@ -531,15 +512,14 @@ window.addEventListener("DOMContentLoaded", () => {
     if (scope === "vip_universe" && role === "citizen") typeSel.value = "text";
 
     if (!fixedFieldId) {
-      const sel = $("u75-c-univ-sel");
-      sel.innerHTML = uState.universes.map(u => `<option value="${u.id}">${u.name}</option>`).join("");
+      $("u75-c-univ-sel").innerHTML = uState.universes.map(u => `<option value="${u.id}">${u.name}</option>`).join("");
     }
     compModal.classList.add("open");
   }
 
   $("u75-c-submit").onclick = async () => {
     const targetFieldId = composerContext.fixedFieldId || $("u75-c-univ-sel").value;
-    if (!targetFieldId) return alert("Please launch or select a Universe first!");
+    if (!targetFieldId) return alert("Launch or select a Universe first!");
     const btn = $("u75-c-submit");
     btn.disabled = true; btn.textContent = "Broadcasting...";
     try {
@@ -565,20 +545,21 @@ window.addEventListener("DOMContentLoaded", () => {
     } catch (err) {
       alert(err.message);
     } finally {
-      btn.disabled = false; btn.textContent = "Broadcast Drop ➤";
+      btn.disabled = false; btn.textContent = "Broadcast Drop →";
     }
   };
 
   // Fullscreen Bespoke VIP Universe World Modal
   const worldModal = document.createElement("div");
   worldModal.id = "u75-universe-modal";
-  worldModal.innerHTML = `<div class="u75-world-shell" id="u75-world-shell"></div>`;
+  worldModal.className = "u-modal-backdrop";
+  worldModal.innerHTML = `<div class="u-glass-card u-holo-border" style="width:min(820px,100%);height:min(90dvh,800px);padding:0;overflow:hidden;background:#05070B;" id="u75-world-shell"></div>`;
   document.body.appendChild(worldModal);
   worldModal.onclick = e => { if (e.target === worldModal) worldModal.classList.remove("open"); };
 
   async function enterVipUniverse(fieldId) {
     const shell = $("u75-world-shell");
-    shell.innerHTML = `<div style="margin:auto;color:#fff;">Entering Universe...</div>`;
+    shell.innerHTML = `<div style="margin:auto;color:#93C5FD;">Entering Universe...</div>`;
     worldModal.classList.add("open");
 
     try {
@@ -587,30 +568,37 @@ window.addEventListener("DOMContentLoaded", () => {
       const theme = UNIVERSE_THEMES[field.theme_preset] || UNIVERSE_THEMES.cyber_aqua;
       const isOwner = myRole === "owner";
       let worldTab = "vip_feed";
-
       function renderWorld() {
+        const liveBtnHtml = isOwner
+          ? `<button type="button" id="u75-w-live-btn" class="u-chip" style="background:#EF4444;color:#fff;border:0;cursor:pointer;">${field.is_live ? "End Live" : "Go Live"}</button>`
+          : "";
+        const themeBtnHtml = isOwner ? `<button type="button" id="u75-w-theme-btn" class="u-chip" style="cursor:pointer;">Theme</button>` : "";
+        const liveBadgeHtml = field.is_live
+          ? `<span style="padding:3px 10px;border-radius:999px;background:#EF4444;color:#fff;font-size:11px;font-weight:800;">● LIVE: ${field.live_title || "VIP Stream"}</span>`
+          : "";
+
         shell.innerHTML = `
-          <div class="u75-world-hero" style="background:${theme.bg};">
+          <div style="padding:20px 22px;background:${theme.bg};border-bottom:1px solid rgba(255,255,255,0.08);display:flex;flex-direction:column;gap:10px;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
               <div style="display:flex;align-items:center;gap:8px;">
-                <span style="font-size:11px;font-weight:800;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,0.14);">${field.category}</span>
-                ${field.is_live ? `<span class="u75-live-pulse">● LIVE: ${field.live_title || "VIP Broadcast"}</span>` : ""}
+                <span class="u-chip" style="border-color:${theme.accent};color:${theme.accent};">${field.category}</span>
+                ${liveBadgeHtml}
               </div>
-              <button type="button" id="u75-w-close" class="pill-btn" style="color:#fff;">✕</button>
+              <button type="button" id="u75-w-close" class="u-chip" style="cursor:pointer;">✕</button>
             </div>
             <div>
-              <h2 style="margin:0;font-size:22px;">🪐 ${field.name}</h2>
-              <div style="font-size:13px;opacity:0.85;margin-top:3px;">${field.tagline || "Exclusive VIP Creator Universe"}</div>
+              <h2 class="u-gradient-text" style="margin:0;font-size:22px;">${field.name}</h2>
+              <div style="font-size:13px;color:#94A3B8;margin-top:3px;">${field.tagline || "Exclusive VIP Creator Universe"}</div>
             </div>
             <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
               <div style="display:flex;gap:6px;">
-                <button type="button" class="u75-chip ${worldTab === "vip_feed" ? "active" : ""}" id="u75-wt-feed">✨ VIP World (${posts.length})</button>
-                <button type="button" class="u75-chip ${worldTab === "citizens" ? "active" : ""}" id="u75-wt-cit">👥 Hierarchy (${members.length})</button>
+                <button type="button" class="u-chip ${worldTab === "vip_feed" ? "active" : ""}" id="u75-wt-feed" style="cursor:pointer;">VIP World (${posts.length})</button>
+                <button type="button" class="u-chip ${worldTab === "citizens" ? "active" : ""}" id="u75-wt-cit" style="cursor:pointer;">Hierarchy (${members.length})</button>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                ${isOwner ? `<button type="button" id="u75-w-live-btn" class="u75-chip" style="background:#ef4444;color:#fff;border:0;">${field.is_live ? "⏹ End Live" : "🔴 Go Live"}</button>` : ""}
-                ${isOwner ? `<button type="button" id="u75-w-theme-btn" class="u75-chip">🎨 Theme</button>` : ""}
-                <button type="button" id="u75-w-post-btn" class="primary-btn" style="padding:6px 14px;font-size:12px;background:${theme.accent};">+ Post in Universe</button>
+                ${liveBtnHtml}
+                ${themeBtnHtml}
+                <button type="button" id="u75-w-post-btn" class="u-chip active" style="cursor:pointer;">+ Post in Universe</button>
               </div>
             </div>
           </div>
@@ -651,54 +639,54 @@ window.addEventListener("DOMContentLoaded", () => {
         const body = $("u75-w-body");
         if (worldTab === "vip_feed") {
           if (!posts.length) {
-            body.innerHTML = `<div class="u75-post" style="text-align:center;padding:34px;color:var(--muted);">Welcome to <b>${field.name}</b>! Tap <b>+ Post in Universe</b> above to publish your first VIP drop.</div>`;
-            return;
-          }
-          posts.forEach(p => {
-            const card = document.createElement("div");
-            card.className = "u75-post";
-            const earlyBadge = p.is_early_access ? `<span class="u75-early-tag">⏳ Early Access Drop</span>` : "";
-            const bodyText = p.content ? `<div style="font-size:14.5px;line-height:1.6;">${p.content}</div>` : "";
-            card.innerHTML = `
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                <div style="display:flex;align-items:center;gap:9px;">
-                  <img src="${p.author_avatar || DEFAULT_AVATAR}" style="width:34px;height:34px;border-radius:50%;object-fit:cover;">
-                  <div>
-                    <div style="display:flex;align-items:center;gap:6px;">
-                      <strong style="font-size:13.5px;">${p.author_name || "Member"}</strong>
-                      ${renderRoleBadge(p.author_role)}
+            body.innerHTML = `<div class="u-glass-card" style="text-align:center;padding:34px;color:#94A3B8;">Welcome to <b>${field.name}</b>! Tap <b>+ Post in Universe</b> above to publish your first VIP drop.</div>`;
+          } else {
+            posts.forEach(p => {
+              const card = document.createElement("div");
+              card.className = "u-glass-card u-holo-border";
+              const earlyTag = p.is_early_access ? `<span style="padding:3px 9px;border-radius:999px;background:rgba(245,158,11,0.18);color:#F59E0B;font-size:11px;font-weight:800;">Early Access</span>` : "";
+              const contentHtml = p.content ? `<div style="font-size:14.5px;line-height:1.62;color:#E2E8F0;">${p.content}</div>` : "";
+              card.innerHTML = `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                  <div style="display:flex;align-items:center;gap:9px;">
+                    <img src="${p.author_avatar || DEFAULT_AVATAR}" style="width:34px;height:34px;border-radius:50%;object-fit:cover;">
+                    <div>
+                      <div style="display:flex;align-items:center;gap:6px;">
+                        <strong style="font-size:13.5px;color:#F8FAFC;">${p.author_name || "Member"}</strong>
+                        ${renderRoleBadge(p.author_role)}
+                      </div>
+                      <div style="font-size:11px;color:#94A3B8;">${new Date(p.created_at).toLocaleString()}</div>
                     </div>
-                    <div style="font-size:11px;color:var(--muted);">${new Date(p.created_at).toLocaleString()}</div>
                   </div>
+                  ${earlyTag}
                 </div>
-                ${earlyBadge}
-              </div>
-              ${bodyText}
-              ${renderPostMedia(p)}
-              <div class="u75-actions">
-                <button type="button" class="u75-act-btn" data-spark="${p.id}">⚡ Spark (${p.sparks_count || 0})</button>
-                <button type="button" class="u75-act-btn" data-comment="${p.id}">💬 Discuss</button>
-                <button type="button" class="u75-act-btn" data-repost="${p.id}">🔁 Amplify (${p.reposts_count || 0})</button>
-              </div>
-              <div id="u75-comments-${p.id}" style="display:none;flex-direction:column;gap:8px;padding-top:8px;"></div>
-            `;
-            wirePostInteractions(card, p);
-            body.appendChild(card);
-          });
+                ${contentHtml}
+                ${renderPostMedia(p)}
+                <div class="u-actions">
+                  <button type="button" class="u-act-btn" data-spark="${p.id}"><i data-lucide="zap" style="width:15px;height:15px;"></i> Spark (${p.sparks_count || 0})</button>
+                  <button type="button" class="u-act-btn" data-comment="${p.id}"><i data-lucide="message-square" style="width:15px;height:15px;"></i> Discuss</button>
+                  <button type="button" class="u-act-btn" data-repost="${p.id}"><i data-lucide="repeat-2" style="width:15px;height:15px;"></i> Amplify (${p.reposts_count || 0})</button>
+                </div>
+                <div id="u75-comments-${p.id}" style="display:none;flex-direction:column;gap:8px;padding-top:8px;"></div>
+              `;
+              wirePostInteractions(card, p);
+              body.appendChild(card);
+            });
+          }
         } else {
           const myUid = getStoredUid();
           members.forEach(m => {
             const row = document.createElement("div");
-            row.className = "u75-post";
+            row.className = "u-glass-card";
             row.style.flexDirection = "row";
             row.style.alignItems = "center";
             row.style.justifyContent = "space-between";
             const isSelf = m.id === myUid;
-            const promBtnHtml = (isOwner && !isSelf && m.role !== "owner")
-              ? `<button type="button" class="secondary-btn" style="padding:6px 10px;font-size:11.5px;" data-prom-sub="${m.id}">${m.role === "sub_creator" ? "Demote" : "⚡ Sub-Creator"}</button>`
+            const promBtn = (isOwner && !isSelf && m.role !== "owner")
+              ? `<button type="button" class="u-chip" style="cursor:pointer;" data-prom-sub="${m.id}">${m.role === "sub_creator" ? "Demote" : "Make Sub-Creator"}</button>`
               : "";
-            const dmBtnHtml = (!isSelf && m.allow_field_dm)
-              ? `<button type="button" class="primary-btn" style="padding:6px 12px;font-size:11.5px;" data-dm-cit="${m.id}">💬 DM</button>`
+            const dmBtn = (!isSelf && m.allow_field_dm)
+              ? `<button type="button" class="u-chip active" style="cursor:pointer;" data-dm-cit="${m.id}">DM</button>`
               : "";
 
             row.innerHTML = `
@@ -706,13 +694,13 @@ window.addEventListener("DOMContentLoaded", () => {
                 <img src="${m.avatar_url || DEFAULT_AVATAR}" style="width:38px;height:38px;border-radius:50%;object-fit:cover;">
                 <div style="min-width:0;">
                   <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                    <strong style="font-size:13.5px;">${m.display_name || "Citizen"}</strong>
+                    <strong style="font-size:13.5px;color:#F8FAFC;">${m.display_name || "Citizen"}</strong>
                     ${renderRoleBadge(m.role)}
                   </div>
-                  <div style="font-size:11.5px;color:var(--muted);">${m.allow_field_dm ? "💬 Field DMs Open" : "🔒 Field DMs Locked"}</div>
+                  <div style="font-size:11.5px;color:#94A3B8;">${m.allow_field_dm ? "Field DMs Open" : "Field DMs Locked"}</div>
                 </div>
               </div>
-              <div style="display:flex;gap:6px;align-items:center;">${promBtnHtml}${dmBtnHtml}</div>
+              <div style="display:flex;gap:6px;align-items:center;">${promBtn}${dmBtn}</div>
             `;
 
             if (row.querySelector("[data-prom-sub]")) {
@@ -742,11 +730,12 @@ window.addEventListener("DOMContentLoaded", () => {
             body.appendChild(row);
           });
         }
+        refreshIcons();
       }
 
       renderWorld();
     } catch (err) {
-      shell.innerHTML = `<div style="margin:auto;padding:24px;color:#ef4444;font-weight:700;">${err.message}</div>`;
+      shell.innerHTML = `<div style="margin:auto;padding:24px;color:#F43F5E;font-weight:700;">${err.message}</div>`;
     }
   }
 });
