@@ -911,31 +911,57 @@ window.addEventListener("DOMContentLoaded", () => {
         });
       };
 
-      const comBox = $(`xf-com-box-${p.id}`);
-      row.querySelector("[data-x-com]").onclick = async () => {
-        const open = comBox.style.display === "flex";
-        comBox.style.display = open ? "none" : "flex";
-        if (open) return;
+            const comBox = row.querySelector(`#xf-com-box-${p.id}`);
+      const comBtn = row.querySelector("[data-x-com]");
+
+      async function loadAndRenderComments() {
         const list = await window.api(`/api/field-posts/${p.id}/comments`).catch(() => []);
+        const itemsHtml = list.length
+          ? list.map(c => `<div style="padding:7px 10px;border-radius:10px;background:rgba(255,255,255,0.06);font-size:12.5px;"><b>${c.author_name || "Member"}:</b> ${c.content}</div>`).join("")
+          : `<div style="font-size:12px;opacity:0.65;padding:4px 2px;">No replies yet. Be the first to reply!</div>`;
+
         comBox.innerHTML = `
-          ${list.map(c => `<div style="padding:7px 10px;border-radius:10px;background:rgba(255,255,255,0.06);font-size:12.5px;"><b>${c.author_name}:</b> ${c.content}</div>`).join("")}
-          <div style="display:flex;gap:6px;">
-            <input class="field-input" style="padding:7px 10px;font-size:12.5px;" placeholder="Post your reply...">
+          ${itemsHtml}
+          <div style="display:flex;gap:6px;margin-top:4px;">
+            <input class="field-input" style="flex:1;padding:7px 10px;font-size:12.5px;background:rgba(255,255,255,0.08);color:inherit;border-color:rgba(255,255,255,0.18);" placeholder="Post your reply...">
             <button type="button" class="xf-glass-btn active">Reply</button>
           </div>
         `;
+
         const inp = comBox.querySelector("input");
-        comBox.querySelector("button").onclick = async () => {
-          if (!inp.value.trim()) return;
-          const res = await window.api(`/api/field-posts/${p.id}/comments`, {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ content: inp.value.trim() })
-          });
-          const cntEl = document.querySelector(`[data-count-for="${p.id}-replies_count"]`);
-          if (cntEl && res.replies_count) cntEl.textContent = String(res.replies_count);
-          comBox.style.display = "none";
-          row.querySelector("[data-x-com]").click();
+        const sendBtn = comBox.querySelector("button");
+        inp.focus();
+
+        const submitReply = async () => {
+          const text = inp.value.trim();
+          if (!text) return;
+          sendBtn.disabled = true;
+          sendBtn.textContent = "...";
+          try {
+            const res = await window.api(`/api/field-posts/${p.id}/comments`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ content: text })
+            });
+            document.querySelectorAll(`[data-count-for="${p.id}-replies_count"]`).forEach(el => {
+              el.textContent = String(res.replies_count || list.length + 1);
+            });
+            await loadAndRenderComments();
+          } catch (err) {
+            alert("Reply failed: " + err.message);
+            sendBtn.disabled = false;
+            sendBtn.textContent = "Reply";
+          }
         };
+
+        sendBtn.onclick = submitReply;
+        inp.onkeydown = e => { if (e.key === "Enter") submitReply(); };
+      }
+
+      comBtn.onclick = async () => {
+        const isOpen = comBox.style.display === "flex";
+        comBox.style.display = isOpen ? "none" : "flex";
+        if (!isOpen) await loadAndRenderComments();
       };
 
       feedBox.appendChild(row);
