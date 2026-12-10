@@ -1,3 +1,6 @@
+const multer = require('multer');
+const fieldUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } });
+
 module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser, io) {
   app.get('/fields-universe.js', (req, res) => {
     res.sendFile(__dirname + '/fields-universe.js');
@@ -14,23 +17,56 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
     };
   }
 
-  // 1. Discover Feed: Real Profiles, Real Views, Real Reply Counts & User Reaction State
+  // Dedicated Instant Media Uploader (Fixes "Uploading..." hang!)
+  app.post('/api/field-upload', fieldUpload.single('file'), async (req, res) => {
+    try {
+      const user = await getAuthUser(req);
+      if (!user) return res.status(401).json({ error: 'Unauthorized' });
+      if (!req.file) return res.status(400).json({ error: 'No file received' });
+
+      const ext = (req.file.originalname.split('.').pop() || 'bin').toLowerCase();
+      const path = `field/${user.id}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+
+      const { error: upErr } = await supabaseAdmin.storage
+        .from('media')
+        .upload(path, req.file.buffer, { contentType: req.file.mimetype, upsert: true });
+
+      if (!upErr) {
+        const { data: pub } = supabaseAdmin.storage.from('media').getPublicUrl(path);
+        return res.json({ url: pub.publicUrl });
+      }
+
+      // Fallback data URI for small images if storage bucket policy blocks
+      if (req.file.size <= 3 * 1024 * 1024) {
+        const b64 = `data:${req.file.mimetype};base64,${req.file.buffer.toString('base64')}`;
+        return res.json({ url: b64 });
+      }
+      res.status(500).json({ error: upErr.message });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // 1. X Discovery Feed with Real-Time Algorithm Ranking ("For you" vs "Following")
   app.get('/api/universe/discover', async (req, res) => {
     try {
       const user = await getAuthUser(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized' });
 
       const meProfile = await getRealUserProfile(user);
-      const { data: universes } = await supabaseAdmin.from('fields').select('*').order('member_count', { ascending: false });
-      const { data: myMemberships } = await supabaseAdmin.from('field_members').select('field_id, role').eq('user_id', user.id);
-      const { data: publicPosts } = await supabaseAdmin
-        .from('field_posts')
-        .select('*')
-        .eq('scope', 'public_field')
-        .order('created_at', { ascending: false })
-        .limit(80);
+      const [univRes, memRes, folRes, postsRes] = await Promise.all([
+        supabaseAdmin.from('fields').select('*').order('member_count', { ascending: false }),
+        supabaseAdmin.from('field_members').select('field_id, role').eq('user_id', user.id),
+        supabaseAdmin.from('user_follows').select('following_id').eq('follower_id', user.id),
+        supabaseAdmin.from('field_posts').select('*').eq('scope', 'public_field').order('created_at', { ascending: false }).limit(100)
+      ]);
 
-      const postIds = (publicPosts || []).map((p) => p.id);
+      const universes = univRes.data || [];
+      const myMemberships = memRes.data || [];
+      const followingSet = new Set((folRes.data || []).map((f) => f.following_id));
+      const joinedUnivSet = new Set(myMemberships.map((m) => m.field_id));
+      const publicPosts = postsRes.data || [];
+      const postIds = publicPosts.map((p) => p.id);
 
       const [authUsersRes, reactionsRes, commentsRes] = await Promise.all([
         supabaseAdmin.auth.admin.listUsers({ perPage: 200 }).catch(() => ({ data: { users: [] } })),
@@ -49,12 +85,34 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
       const replyCountMap = new Map();
       (commentsRes.data || []).forEach((c) => replyCountMap.set(c.post_id, (replyCountMap.get(c.post_id) || 0) + 1));
 
-      const univMap = new Map((universes || []).map((u) => [u.id, u]));
+      const univMap = new Map(universes.map((u) => [u.id, u]));
+      const postById = new Map(publicPosts.map((p) => [p.id, p]));
+      const now = Date.now();
 
-      const enrichedPosts = (publicPosts || []).map((p) => {
+      const enrichedPosts = publicPosts.map((p) => {
         const realProf = profMap.get(p.author_id);
         const realName = realProf?.display_name || p.author_name || 'Member';
         const realHandle = realProf?.username || realName.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 15);
+
+        // Attach quoted/reposted parent post if present
+        let parentPost = null;
+        if (p.repost_of_id && postById.has(p.repost_of_id)) {
+          const orig = postById.get(p.repost_of_id);
+          const origProf = profMap.get(orig.author_id);
+          parentPost = {
+            ...orig,
+            author_name: origProf?.display_name || orig.author_name || 'Member',
+            author_username: origProf?.username || 'user',
+            author_avatar: origProf?.avatar_url || orig.author_avatar || ''
+          };
+        }
+
+        // X "For you" Algorithm Score: Engagement Velocity + Affinity + Time Decay
+        const hoursOld = Math.max(0.1, (now - new Date(p.created_at).getTime()) / 3600000);
+        const engagement = (Number(p.sparks_count || 0) * 3) + (Number(p.reposts_count || 0) * 5) + ((replyCountMap.get(p.id) || 0) * 4);
+        const affinityBoost = (followingSet.has(p.author_id) ? 18 : 0) + (joinedUnivSet.has(p.field_id) ? 12 : 0) + (p.author_id === user.id ? 10 : 0);
+        const algoScore = (engagement + affinityBoost + 10) / Math.pow(hoursOld + 2, 1.25);
+
         return {
           ...p,
           author_name: realName,
@@ -62,24 +120,29 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
           author_avatar: realProf?.avatar_url || p.author_avatar || '',
           views_count: Number(p.views_count || 1),
           replies_count: replyCountMap.get(p.id) || 0,
-          universe: p.field_id ? (univMap.get(p.field_id) || null) : null
+          universe: p.field_id ? (univMap.get(p.field_id) || null) : null,
+          parentPost,
+          _algoScore: algoScore
         };
       });
 
+      // Rank "For you" stream by X Algorithm Score
+      const rankedForYou = [...enrichedPosts].sort((a, b) => b._algoScore - a._algoScore);
+
       res.json({
         meProfile,
-        universes: universes || [],
-        myMemberships: myMemberships || [],
+        universes,
+        myMemberships,
         myLikes,
         myReposts,
-        publicPosts: enrichedPosts
+        publicPosts: rankedForYou,
+        chronologicalPosts: enrichedPosts
       });
     } catch (err) {
       res.status(500).json({ error: err.message });
     }
   });
-
-  // 2. Publish X-Style Field Post
+  // 2. Publish X Post or Quote Repost
   async function handleCreateFieldPost(req, res) {
     try {
       const user = await getAuthUser(req);
@@ -91,16 +154,11 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
 
       let role = 'member';
       if (hasUniverse) {
-        const { data: mem } = await supabaseAdmin
-          .from('field_members')
-          .select('role')
-          .eq('field_id', rawFieldId)
-          .eq('user_id', user.id)
-          .maybeSingle();
+        const { data: mem } = await supabaseAdmin.from('field_members').select('role').eq('field_id', rawFieldId).eq('user_id', user.id).maybeSingle();
         role = mem?.role || 'citizen';
       }
 
-      const { scope, media_type, media_url, media_urls, content, tag, portal_cta, is_early_access } = req.body;
+      const { scope, media_type, media_url, media_urls, content, tag, portal_cta, is_early_access, repost_of_id } = req.body;
       const cleanUrls = Array.isArray(media_urls) ? media_urls.filter(Boolean) : (media_url ? [media_url] : []);
 
       const { data: saved, error } = await supabaseAdmin
@@ -119,6 +177,7 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
           tag: tag || 'Field',
           portal_cta: hasUniverse ? (portal_cta || '').trim() : '',
           is_early_access: Boolean(hasUniverse && is_early_access && ['owner', 'sub_creator'].includes(role)),
+          repost_of_id: repost_of_id || null,
           sparks_count: 0,
           reposts_count: 0,
           views_count: 1
@@ -146,20 +205,26 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
 
   app.post('/api/field-posts', handleCreateFieldPost);
   app.post('/api/fields/:fieldId/posts', handleCreateFieldPost);
-  // 3. Real-Time Toggle Like / Repost + Real View Increment
+
+  // 3. Real-Time Like, True Repost (Creates Live Feed Repost!), and Unique View Counter
   app.post('/api/field-posts/:postId/engage', async (req, res) => {
     try {
       const user = await getAuthUser(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized' });
+      const meProf = await getRealUserProfile(user);
       const postId = req.params.postId;
-      const action = req.body.action;
+      const action = req.body.action; // 'spark' | 'repost' | 'view'
 
       if (action === 'view') {
-        const { data: post } = await supabaseAdmin.from('field_posts').select('views_count').eq('id', postId).single();
-        const nextViews = Number(post?.views_count || 1) + 1;
-        await supabaseAdmin.from('field_posts').update({ views_count: nextViews }).eq('id', postId);
-        io.emit('field:post_engaged', { postId, col: 'views_count', count: nextViews });
-        return res.json({ views_count: nextViews });
+        const { error: vErr } = await supabaseAdmin.from('field_post_views').insert([{ post_id: postId, viewer_id: user.id }]);
+        if (!vErr) {
+          const { count } = await supabaseAdmin.from('field_post_views').select('*', { count: 'exact', head: true }).eq('post_id', postId);
+          const nextViews = Math.max(1, count || 1);
+          await supabaseAdmin.from('field_posts').update({ views_count: nextViews }).eq('id', postId);
+          io.emit('field:post_engaged', { postId, col: 'views_count', count: nextViews });
+          return res.json({ views_count: nextViews });
+        }
+        return res.json({ ok: true });
       }
 
       const kind = action === 'repost' ? 'repost' : 'like';
@@ -176,9 +241,32 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
       let active = false;
       if (existing) {
         await supabaseAdmin.from('field_post_reactions').delete().eq('post_id', postId).eq('user_id', user.id).eq('kind', kind);
+        if (kind === 'repost') {
+          await supabaseAdmin.from('field_posts').delete().eq('repost_of_id', postId).eq('author_id', user.id).eq('content', '');
+        }
       } else {
         await supabaseAdmin.from('field_post_reactions').insert([{ post_id: postId, user_id: user.id, kind }]);
         active = true;
+
+        // If Repost, insert a live Repost item into the Field feed so everyone sees who reshared it!
+        if (kind === 'repost') {
+          const { data: repRow } = await supabaseAdmin
+            .from('field_posts')
+            .insert([{
+              author_id: user.id,
+              author_name: meProf.display_name,
+              author_avatar: meProf.avatar_url,
+              scope: 'public_field',
+              media_type: 'repost',
+              content: '',
+              repost_of_id: postId,
+              reposted_by_name: meProf.display_name,
+              views_count: 1
+            }])
+            .select()
+            .single();
+          if (repRow) io.emit('field:global_post', repRow);
+        }
       }
 
       const { count } = await supabaseAdmin
@@ -197,14 +285,10 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
     }
   });
 
-  // 4. Real-Time Replies / Comments
+  // 4. Real-Time Replies
   app.get('/api/field-posts/:postId/comments', async (req, res) => {
     try {
-      const { data } = await supabaseAdmin
-        .from('field_post_comments')
-        .select('*')
-        .eq('post_id', req.params.postId)
-        .order('created_at', { ascending: true });
+      const { data } = await supabaseAdmin.from('field_post_comments').select('*').eq('post_id', req.params.postId).order('created_at', { ascending: true });
       res.json(data || []);
     } catch (err) {
       res.status(500).json({ error: err.message });
@@ -221,22 +305,12 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
 
       const { data, error } = await supabaseAdmin
         .from('field_post_comments')
-        .insert([{
-          post_id: req.params.postId,
-          author_id: user.id,
-          author_name: meProf.display_name,
-          content: content.trim()
-        }])
+        .insert([{ post_id: req.params.postId, author_id: user.id, author_name: meProf.display_name, content: content.trim() }])
         .select()
         .single();
-
       if (error) return res.status(500).json({ error: error.message });
 
-      const { count } = await supabaseAdmin
-        .from('field_post_comments')
-        .select('*', { count: 'exact', head: true })
-        .eq('post_id', req.params.postId);
-
+      const { count } = await supabaseAdmin.from('field_post_comments').select('*', { count: 'exact', head: true }).eq('post_id', req.params.postId);
       io.emit(`field:comment:${req.params.postId}`, data);
       io.emit('field:post_engaged', { postId: req.params.postId, col: 'replies_count', count: count || 1 });
       res.json({ comment: data, replies_count: count || 1 });
@@ -252,7 +326,6 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
       if (!user) return res.status(401).json({ error: 'Unauthorized' });
       const targetId = req.params.targetId;
       if (targetId === user.id) return res.status(400).json({ error: 'Cannot follow yourself' });
-
       const { data: existing } = await supabaseAdmin.from('user_follows').select('follower_id').eq('follower_id', user.id).eq('following_id', targetId).maybeSingle();
       if (existing) {
         await supabaseAdmin.from('user_follows').delete().eq('follower_id', user.id).eq('following_id', targetId);
@@ -276,30 +349,14 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
     }
   });
 
-  // 6. Universes (Create, Join, Enter Room, Customize)
+  // 6. Universes & Statuses
   app.post('/api/fields', async (req, res) => {
     try {
       const user = await getAuthUser(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized' });
       const { name, category, tagline, accent_color, theme_preset, is_paid, price_label } = req.body;
       if (!name?.trim()) return res.status(400).json({ error: 'Universe name is required' });
-
-      const { data: univ, error } = await supabaseAdmin
-        .from('fields')
-        .insert([{
-          name: name.trim(),
-          category: (category || 'General').trim(),
-          tagline: (tagline || '').trim(),
-          accent_color: accent_color || '#38bdf8',
-          theme_preset: theme_preset || 'cyber_aqua',
-          is_paid: Boolean(is_paid),
-          price_label: is_paid ? (price_label || '$19/mo VIP') : 'Open VIP Access',
-          creator_id: user.id,
-          member_count: 1
-        }])
-        .select()
-        .single();
-
+      const { data: univ, error } = await supabaseAdmin.from('fields').insert([{ name: name.trim(), category: (category || 'General').trim(), tagline: (tagline || '').trim(), accent_color: accent_color || '#38bdf8', theme_preset: theme_preset || 'cyber_aqua', is_paid: Boolean(is_paid), price_label: is_paid ? (price_label || '$19/mo VIP') : 'Open VIP Access', creator_id: user.id, member_count: 1 }]).select().single();
       if (error) return res.status(500).json({ error: error.message });
       await supabaseAdmin.from('field_members').insert([{ field_id: univ.id, user_id: user.id, role: 'owner' }]);
       res.json(univ);
@@ -312,8 +369,15 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
     try {
       const user = await getAuthUser(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized' });
-      await supabaseAdmin.from('field_members').upsert([{ field_id: req.params.fieldId, user_id: user.id, role: 'citizen' }], { onConflict: 'field_id,user_id', ignoreDuplicates: true });
-      const { count } = await supabaseAdmin.from('field_members').select('*', { count: 'exact', head: true }).eq('field_id', req.params.fieldId);
+      await supabaseAdmin
+        .from('field_members')
+        .upsert([{ field_id: req.params.fieldId, user_id: user.id, role: 'citizen' }], { onConflict: 'field_id,user_id', ignoreDuplicates: true });
+
+      const { count } = await supabaseAdmin
+        .from('field_members')
+        .select('*', { count: 'exact', head: true })
+        .eq('field_id', req.params.fieldId);
+
       await supabaseAdmin.from('fields').update({ member_count: count || 1 }).eq('id', req.params.fieldId);
       res.json({ ok: true, member_count: count || 1 });
     } catch (err) {
@@ -326,12 +390,29 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
       const user = await getAuthUser(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized' });
       const { data: field } = await supabaseAdmin.from('fields').select('*').eq('id', req.params.fieldId).single();
-      const { data: myMem } = await supabaseAdmin.from('field_members').select('role').eq('field_id', req.params.fieldId).eq('user_id', user.id).maybeSingle();
-      const { data: posts } = await supabaseAdmin.from('field_posts').select('*').eq('field_id', req.params.fieldId).order('created_at', { ascending: false }).limit(80);
-      const { data: memRows } = await supabaseAdmin.from('field_members').select('user_id, role').eq('field_id', req.params.fieldId).limit(80);
+      const { data: myMem } = await supabaseAdmin
+        .from('field_members')
+        .select('role')
+        .eq('field_id', req.params.fieldId)
+        .eq('user_id', user.id)
+        .maybeSingle();
+      const { data: posts } = await supabaseAdmin
+        .from('field_posts')
+        .select('*')
+        .eq('field_id', req.params.fieldId)
+        .order('created_at', { ascending: false })
+        .limit(80);
+      const { data: memRows } = await supabaseAdmin
+        .from('field_members')
+        .select('user_id, role')
+        .eq('field_id', req.params.fieldId)
+        .limit(80);
+
       const { data: authUsersRes } = await supabaseAdmin.auth.admin.listUsers({ perPage: 200 }).catch(() => ({ data: { users: [] } }));
       const uids = (memRows || []).map((m) => m.user_id);
-      const { data: privs } = uids.length ? await supabaseAdmin.from('user_privacy_settings').select('user_id, allow_field_dm').in('user_id', uids) : { data: [] };
+      const { data: privs } = uids.length
+        ? await supabaseAdmin.from('user_privacy_settings').select('user_id, allow_field_dm').in('user_id', uids)
+        : { data: [] };
 
       const userMap = new Map((authUsersRes?.users || []).map((u) => [u.id, u]));
       const roleMap = new Map((memRows || []).map((m) => [m.user_id, m.role]));
@@ -354,13 +435,13 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
       res.status(500).json({ error: err.message });
     }
   });
-
   app.patch('/api/fields/:fieldId', async (req, res) => {
     try {
       const user = await getAuthUser(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized' });
       const { data: field } = await supabaseAdmin.from('fields').select('creator_id').eq('id', req.params.fieldId).single();
       if (!field || field.creator_id !== user.id) return res.status(403).json({ error: 'Only Owner can customize' });
+
       const allowed = {};
       ['name', 'tagline', 'category', 'theme_preset', 'accent_color', 'is_paid', 'price_label', 'is_live', 'live_title'].forEach((k) => {
         if (req.body[k] !== undefined) allowed[k] = req.body[k];
@@ -373,7 +454,6 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
     }
   });
 
-  // 7. WhatsApp Updates / Status
   app.post('/api/statuses', async (req, res) => {
     try {
       const user = await getAuthUser(req);
