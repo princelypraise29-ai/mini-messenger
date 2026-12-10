@@ -4,21 +4,17 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
   });
 
   // Helper: Fetch real user profile from Supabase profiles table
-  async function getRealUserProfile(user) {
-    const { data: prof } = await supabaseAdmin
-      .from('profiles')
-      .select('id, display_name, username, avatar_url, bio')
-      .eq('id', user.id)
-      .maybeSingle();
-
-    const fallbackName = user.user_metadata?.full_name || user.email?.split('@')[0] || 'Member';
+   async function getRealUserProfile(user) {
+    const meta = user.user_metadata || {};
+    const fallbackName = meta.full_name || meta.name || user.email?.split('@')[0] || 'Member';
     return {
       id: user.id,
-      display_name: prof?.display_name || fallbackName,
-      username: prof?.username || fallbackName.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 15) || 'user',
-      avatar_url: prof?.avatar_url || user.user_metadata?.avatar_url || ''
+      display_name: fallbackName,
+      username: (meta.username || fallbackName).toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 15) || 'user',
+      avatar_url: meta.avatar_url || meta.picture || ''
     };
   }
+
 
   // 1. Discover Feed: Enriches every post with REAL creator profile (display_name, username, avatar)
   app.get('/api/universe/discover', async (req, res) => {
@@ -36,12 +32,18 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
         .order('created_at', { ascending: false })
         .limit(80);
 
-      const authorIds = [...new Set((publicPosts || []).map((p) => p.author_id).filter(Boolean))];
-      const { data: authorProfiles } = authorIds.length
-        ? await supabaseAdmin.from('profiles').select('id, display_name, username, avatar_url').in('id', authorIds)
-        : { data: [] };
+            const [authUsersRes, reactionsRes, commentsRes] = await Promise.all([
+        supabaseAdmin.auth.admin.listUsers({ perPage: 200 }).catch(() => ({ data: { users: [] } })),
+        postIds.length ? supabaseAdmin.from('field_post_reactions').select('post_id, kind').eq('user_id', user.id).in('post_id', postIds) : { data: [] },
+        postIds.length ? supabaseAdmin.from('field_post_comments').select('post_id').in('post_id', postIds) : { data: [] }
+      ]);
 
-      const profMap = new Map((authorProfiles || []).map((pr) => [pr.id, pr]));
+      const profMap = new Map((authUsersRes?.data?.users || []).map((u) => {
+        const m = u.user_metadata || {};
+        const dName = m.full_name || m.name || u.email?.split('@')[0] || 'Member';
+        return [u.id, { display_name: dName, username: dName.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 15), avatar_url: m.avatar_url || m.picture || '' }];
+      }));
+      
       const univMap = new Map((universes || []).map((u) => [u.id, u]));
 
       const enrichedPosts = (publicPosts || []).map((p) => {
