@@ -2,8 +2,9 @@ window.addEventListener("DOMContentLoaded", () => {
   const $ = id => document.getElementById(id);
 
   // Rename bottom dock "Status" button to "Updates"
-  const stNavLabel = document.querySelector('.glass-nav-btn[data-tab="status"] span');
-  if (stNavLabel) stNavLabel.textContent = "Updates";
+   document.querySelectorAll('.glass-nav-btn[data-tab="status"] span, .glass-nav-btn[data-tab="status"] small, .glass-nav-btn[data-tab="status"] div').forEach(el => {
+    if (el.textContent.trim().toLowerCase() === "status") el.textContent = "Updates";
+  });
 
   const SVG_NS = ["http://www", "w3", "org/2000/svg"].join(".");
   const TG_PATTERN = "data:image/svg+xml;utf8," + encodeURIComponent(
@@ -483,9 +484,12 @@ window.addEventListener("DOMContentLoaded", () => {
     return `<img src="${url}" alt="" style="width:100%;max-height:360px;object-fit:cover;border-radius:16px;border:1px solid rgba(148,163,184,0.18);">`;
   }
 
-  function renderPostsInX(feedBox, joinedUnivIds) {
+   function renderPostsInX(feedBox, joinedUnivIds) {
     const myUid = getMyUid();
+    const myLikesSet = new Set(xfFeedData.myLikes || []);
+    const myRepostsSet = new Set(xfFeedData.myReposts || []);
     let posts = xfFeedData.publicPosts || [];
+
     if (xfActiveTab === "following") {
       posts = posts.filter(p => xfFollowingIds.has(p.author_id) || joinedUnivIds.has(p.field_id));
     }
@@ -494,7 +498,7 @@ window.addEventListener("DOMContentLoaded", () => {
       feedBox.innerHTML = `
         <div style="text-align:center;padding:44px 20px;opacity:0.85;">
           <div style="font-weight:800;font-size:15px;">${xfActiveTab === "following" ? "Follow creators to see their posts here" : "No posts in the Field yet"}</div>
-          <div style="font-size:12.5px;opacity:0.75;margin-top:4px;">Tap the frosted <b>+</b> button at the bottom right to share a post, carousel, or video.</div>
+          <div style="font-size:12.5px;opacity:0.75;margin-top:4px;">Tap the <b>+</b> button at the bottom right to share a post, carousel, or video.</div>
         </div>
       `;
       return;
@@ -507,8 +511,11 @@ window.addEventListener("DOMContentLoaded", () => {
       const handle = "@" + (p.author_username || author.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 14));
       const isMe = p.author_id === myUid;
       const isFollowing = xfFollowingIds.has(p.author_id);
-      const viewsCount = ((p.sparks_count || 0) * 14) + ((p.reposts_count || 0) * 29) + 12;
-      const univName = p.universe?.name || "Creator's Universe";
+      const isLiked = myLikesSet.has(p.id);
+      const isReposted = myRepostsSet.has(p.id);
+      const viewsCount = Number(p.views_count || 1);
+      const repliesCount = Number(p.replies_count || 0);
+      const univName = p.universe?.name || "Universe";
       const visitLabel = p.portal_cta || `Visit ${author}'s Universe (${univName})`;
       const avSrc = (p.author_avatar && !p.author_avatar.includes("placehold")) ? p.author_avatar : FALLBACK_AV;
 
@@ -517,7 +524,7 @@ window.addEventListener("DOMContentLoaded", () => {
         : "";
 
       const visitUnivHtml = p.field_id
-        ? `<button type="button" class="xf-visit-univ-btn" data-visit-univ="${p.field_id}"><span>Visit ${visitLabel}</span><span>→</span></button>`
+        ? `<button type="button" class="xf-visit-univ-btn" data-visit-univ="${p.field_id}"><span>${visitLabel}</span><span>→</span></button>`
         : "";
 
       row.innerHTML = `
@@ -536,19 +543,19 @@ window.addEventListener("DOMContentLoaded", () => {
           <div class="xf-x-actions">
             <button type="button" class="xf-x-act" data-x-com="${p.id}">
               <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-              <span>Reply</span>
+              <span data-count-for="${p.id}-replies_count">${repliesCount}</span>
             </button>
-            <button type="button" class="xf-x-act" data-x-rep="${p.id}">
+            <button type="button" class="xf-x-act" data-x-rep="${p.id}" style="color:${isReposted ? "#25d366" : "inherit"};">
               <svg viewBox="0 0 24 24"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
               <span data-count-for="${p.id}-reposts_count">${p.reposts_count || 0}</span>
             </button>
-            <button type="button" class="xf-x-act" data-x-spk="${p.id}">
-              <svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+            <button type="button" class="xf-x-act" data-x-spk="${p.id}" style="color:${isLiked ? "#f43f5e" : "inherit"};">
+              <svg viewBox="0 0 24 24" style="fill:${isLiked ? "#f43f5e" : "none"};"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
               <span data-count-for="${p.id}-sparks_count">${p.sparks_count || 0}</span>
             </button>
             <span class="xf-x-act">
               <svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-              <span>${viewsCount}</span>
+              <span data-count-for="${p.id}-views_count">${viewsCount}</span>
             </span>
           </div>
           <div id="xf-com-box-${p.id}" style="display:none;flex-direction:column;gap:6px;padding-top:6px;"></div>
@@ -579,7 +586,8 @@ window.addEventListener("DOMContentLoaded", () => {
         const res = await window.api(`/api/field-posts/${p.id}/engage`, {
           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "spark" })
         });
-        this.style.color = "var(--text)";
+        this.style.color = res.active ? "#f43f5e" : "inherit";
+        this.querySelector("svg").style.fill = res.active ? "#f43f5e" : "none";
         this.querySelector("span").textContent = String(res.sparks_count);
       };
 
@@ -587,7 +595,7 @@ window.addEventListener("DOMContentLoaded", () => {
         const res = await window.api(`/api/field-posts/${p.id}/engage`, {
           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "repost" })
         });
-        this.style.color = "var(--text)";
+        this.style.color = res.active ? "#25d366" : "inherit";
         this.querySelector("span").textContent = String(res.reposts_count);
       };
 
@@ -607,10 +615,12 @@ window.addEventListener("DOMContentLoaded", () => {
         const inp = comBox.querySelector("input");
         comBox.querySelector("button").onclick = async () => {
           if (!inp.value.trim()) return;
-          await window.api(`/api/field-posts/${p.id}/comments`, {
+          const res = await window.api(`/api/field-posts/${p.id}/comments`, {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ content: inp.value.trim() })
           });
+          const cntEl = document.querySelector(`[data-count-for="${p.id}-replies_count"]`);
+          if (cntEl && res.replies_count) cntEl.textContent = String(res.replies_count);
           comBox.style.display = "none";
           row.querySelector("[data-x-com]").click();
         };
@@ -646,294 +656,17 @@ window.addEventListener("DOMContentLoaded", () => {
       feedBox.appendChild(row);
     });
   }
-  // 1. iPhone WhatsApp Status Studio (Text with Pastel/Rich Colors & Fonts, Photo/Video, Voice)
-  const ipCreator = document.createElement("div");
-  ipCreator.id = "xf-ip-creator";
-  document.body.appendChild(ipCreator);
-
-  const IP_COLORS = ["#075e54", "#7e5a7f", "#1d4ed8", "#7c3aed", "#be123c", "#0f172a"];
-  const IP_FONTS = [
-    { label: "Sans", css: "system-ui, sans-serif" },
-    { label: "Serif", css: "Georgia, serif" },
-    { label: "Mono", css: "monospace" },
-    { label: "Script", css: "cursive" }
-  ];
-
-  function openIphoneStatusCreator(initialMode = "text") {
-    let mode = initialMode;
-    let colorIdx = mode === "text" ? 1 : 0;
-    let fontIdx = 0;
-    let uploadedMediaUrl = "";
-    let uploadedMediaType = "image";
-    let uploadedAudioUrl = "";
-    let mediaRec = null;
-    let audioChunks = [];
-
-    function drawCreator() {
-      const meProf = getMyRealProfile();
-      ipCreator.style.background = mode === "text" ? IP_COLORS[colorIdx] : "#0b141a";
-
-      const rightTools = mode === "text"
-        ? `<div style="display:flex;gap:8px;"><button type="button" id="ipc-font" class="xf-glass-btn" style="width:38px;height:38px;justify-content:center;padding:0;">Aa</button><button type="button" id="ipc-color" class="xf-glass-btn" style="width:38px;height:38px;justify-content:center;padding:0;">🎨</button></div>`
-        : `<span style="width:38px;"></span>`;
-
-      let stageHtml = "";
-      if (mode === "text") {
-        stageHtml = `<textarea id="ipc-text" placeholder="Type a status" style="width:100%;max-width:520px;background:transparent;border:0;outline:none;color:#fff;font-size:30px;font-weight:700;text-align:center;resize:none;font-family:${IP_FONTS[fontIdx].css};" rows="4"></textarea>`;
-      } else if (mode === "media") {
-        const preview = uploadedMediaUrl
-          ? (uploadedMediaType === "video"
-              ? `<video src="${uploadedMediaUrl}" controls style="max-height:48dvh;border-radius:18px;"></video>`
-              : `<img src="${uploadedMediaUrl}" style="max-height:48dvh;border-radius:18px;">`)
-          : `<div style="padding:36px;border:1.5px dashed rgba(255,255,255,0.3);border-radius:20px;width:100%;opacity:0.85;">Tap below to capture or choose from gallery</div>`;
-        stageHtml = `
-          <div style="text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px;width:100%;max-width:440px;">
-            ${preview}
-            <button type="button" id="ipc-pick-media" class="xf-glass-btn active">📷 Camera / Gallery</button>
-            <input type="file" id="ipc-file" accept="image/*,video/*" hidden>
-            <input id="ipc-caption" class="field-input" style="background:rgba(255,255,255,0.12);color:#fff;border-color:rgba(255,255,255,0.2);border-radius:999px;" placeholder="Add a caption...">
-          </div>`;
-      } else {
-        stageHtml = `
-          <div style="text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px;">
-            <div style="font-size:48px;">🎙️</div>
-            <div id="ipc-rec-status" style="font-size:15px;font-weight:700;">${uploadedAudioUrl ? "Voice update ready!" : "Tap to record voice update"}</div>
-            <button type="button" id="ipc-rec-btn" class="xf-glass-btn active" style="padding:12px 22px;font-size:14px;">● Start Recording</button>
-            ${uploadedAudioUrl ? `<audio src="${uploadedAudioUrl}" controls></audio>` : ""}
-          </div>`;
-      }
-
-      ipCreator.innerHTML = `
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 18px;">
-          <button type="button" id="ipc-close" class="xf-glass-btn" style="width:38px;height:38px;justify-content:center;padding:0;">✕</button>
-          <button type="button" id="ipc-post-btn" class="xf-glass-btn active" style="padding:8px 18px;">Post ➤</button>
-          ${rightTools}
-        </div>
-        <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;">${stageHtml}</div>
-        <div style="padding:12px 16px calc(16px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:8px;background:rgba(0,0,0,0.32);">
-          <button type="button" class="xf-glass-btn ${mode === "media" ? "active" : ""}" data-ipm="media">Photo / Video</button>
-          <button type="button" class="xf-glass-btn ${mode === "text" ? "active" : ""}" data-ipm="text">Text</button>
-          <button type="button" class="xf-glass-btn ${mode === "voice" ? "active" : ""}" data-ipm="voice">Voice</button>
-        </div>
-      `;
-
-      ipCreator.classList.add("open");
-      $("ipc-close").onclick = () => ipCreator.classList.remove("open");
-      ipCreator.querySelectorAll("[data-ipm]").forEach(b => { b.onclick = () => { mode = b.dataset.ipm; drawCreator(); }; });
-      if ($("ipc-font")) $("ipc-font").onclick = () => { fontIdx = (fontIdx + 1) % IP_FONTS.length; drawCreator(); };
-      if ($("ipc-color")) $("ipc-color").onclick = () => { colorIdx = (colorIdx + 1) % IP_COLORS.length; drawCreator(); };
-
-      if ($("ipc-pick-media")) {
-        $("ipc-pick-media").onclick = () => $("ipc-file").click();
-        $("ipc-file").onchange = async e => {
-          const file = e.target.files?.[0];
-          if (!file) return;
-          $("ipc-pick-media").textContent = "Uploading...";
-          try {
-            const fd = new FormData(); fd.append("media", file);
-            const up = await window.api("/api/upload", { method: "POST", body: fd });
-            uploadedMediaUrl = up.url || up.mediaUrl || "";
-            uploadedMediaType = file.type.startsWith("video/") ? "video" : "image";
-            drawCreator();
-          } catch (err) {
-            alert(err.message);
-            $("ipc-pick-media").textContent = "📷 Camera / Gallery";
-          }
-        };
-      }
-
-      if ($("ipc-rec-btn")) {
-        $("ipc-rec-btn").onclick = async () => {
-          if (mediaRec && mediaRec.state === "recording") { mediaRec.stop(); return; }
-          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          audioChunks = [];
-          mediaRec = new MediaRecorder(stream);
-          mediaRec.ondataavailable = ev => { if (ev.data.size) audioChunks.push(ev.data); };
-          mediaRec.onstop = async () => {
-            stream.getTracks().forEach(t => t.stop());
-            $("ipc-rec-status").textContent = "Uploading voice update...";
-            const blob = new Blob(audioChunks, { type: "audio/webm" });
-            const fd = new FormData(); fd.append("media", blob, "voice-status.webm");
-            const up = await window.api("/api/upload", { method: "POST", body: fd });
-            uploadedAudioUrl = up.url || up.mediaUrl || "";
-            drawCreator();
-          };
-          mediaRec.start();
-          $("ipc-rec-btn").textContent = "■ Stop Recording";
-          $("ipc-rec-status").textContent = "Recording live...";
-        };
-      }
-
-      $("ipc-post-btn").onclick = async () => {
-        const payload = {
-          type: mode === "media" ? uploadedMediaType : mode,
-          text_content: $("ipc-text")?.value.trim() || "",
-          caption: $("ipc-caption")?.value.trim() || "",
-          media_url: mode === "media" ? uploadedMediaUrl : "",
-          audio_url: mode === "voice" ? uploadedAudioUrl : "",
-          bg_color: IP_COLORS[colorIdx],
-          font_style: IP_FONTS[fontIdx].css,
-          user_name: meProf.display_name,
-          user_avatar: meProf.avatar_url
-        };
-        if (payload.type === "text" && !payload.text_content) return alert("Type a status message first.");
-        if ((payload.type === "image" || payload.type === "video") && !payload.media_url) return alert("Select a photo or video first.");
-        if (payload.type === "voice" && !payload.audio_url) return alert("Record a voice note first.");
-
-        $("ipc-post-btn").disabled = true; $("ipc-post-btn").textContent = "Sending...";
-        try {
-          await window.api("/api/statuses", {
-            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
-          });
-          ipCreator.classList.remove("open");
-          loadStatusAndXField();
-        } catch (err) {
-          alert(err.message);
-        } finally {
-          $("ipc-post-btn").disabled = false; $("ipc-post-btn").textContent = "Post ➤";
-        }
-      };
-    }
-
-    drawCreator();
-  }
-  // 2. Fullscreen iPhone WhatsApp Status Viewer
-  const ipViewer = document.createElement("div");
-  ipViewer.id = "xf-ip-viewer";
-  document.body.appendChild(ipViewer);
-
-  function openIphoneStatusViewer(startUid) {
-    const orderedUids = [];
-    xfStatuses.forEach(s => { if (!orderedUids.includes(s.user_id)) orderedUids.push(s.user_id); });
-    let userIdx = Math.max(0, orderedUids.indexOf(startUid));
-    let slideIdx = 0;
-    let slideTimer = null;
-    const myUid = getMyUid();
-
-    function renderSlide() {
-      clearTimeout(slideTimer);
-      const currentUid = orderedUids[userIdx];
-      if (!currentUid) { ipViewer.classList.remove("open"); return; }
-
-      const userStories = xfStatuses.filter(s => s.user_id === currentUid);
-      if (slideIdx >= userStories.length) { userIdx++; slideIdx = 0; return renderSlide(); }
-      if (slideIdx < 0) { userIdx = Math.max(0, userIdx - 1); slideIdx = 0; return renderSlide(); }
-
-      const s = userStories[slideIdx];
-      const isMine = s.user_id === myUid;
-      const cleanTxt = cleanStatusText(s.text_content);
-      const av = (s.user_avatar && !s.user_avatar.includes("placehold")) ? s.user_avatar : FALLBACK_AV;
-
-      let centerStage = "";
-      if (s.type === "video" && s.media_url) {
-        centerStage = `<video src="${s.media_url}" autoplay playsinline style="max-width:100%;max-height:70dvh;border-radius:16px;"></video>`;
-      } else if (s.media_url) {
-        centerStage = `<img src="${s.media_url}" style="max-width:100%;max-height:70dvh;object-fit:contain;border-radius:16px;">`;
-      } else if (s.type === "voice" && s.audio_url) {
-        centerStage = `<div style="text-align:center;"><div style="font-size:52px;margin-bottom:14px;">🎧</div><audio src="${s.audio_url}" autoplay controls></audio></div>`;
-      } else {
-        centerStage = `<div style="font-size:28px;font-weight:800;text-align:center;max-width:520px;font-family:${s.font_style || "inherit"};">${cleanTxt}</div>`;
-      }
-
-      const footerHtml = !isMine
-        ? `<div style="padding:12px 14px 18px;background:linear-gradient(0deg,rgba(0,0,0,0.75),transparent);display:flex;flex-direction:column;gap:10px;z-index:5;">
-            <div style="display:flex;justify-content:center;gap:10px;">
-              ${["❤️", "😂", "😮", "😢", "🙏", "🔥"].map(em => `<button type="button" class="xf-glass-btn" style="font-size:18px;padding:6px 10px;" data-ipv-react="${em}">${em}</button>`).join("")}
-            </div>
-            <div style="display:flex;gap:8px;">
-              <input id="ipv-reply-inp" class="field-input" style="background:rgba(255,255,255,0.14);color:#fff;border-color:rgba(255,255,255,0.25);border-radius:999px;" placeholder="Reply to ${s.user_name || "contact"}...">
-              <button type="button" id="ipv-reply-send" class="xf-glass-btn active">Send ➤</button>
-            </div>
-          </div>`
-        : `<div style="padding:14px;text-align:center;font-size:12px;opacity:0.75;">Tap right side to skip · Tap ‹ to return</div>`;
-
-      ipViewer.style.background = !s.media_url ? (s.bg_color || "#075e54") : "#000";
-      ipViewer.innerHTML = `
-        <div style="padding:12px 14px 8px;display:flex;flex-direction:column;gap:10px;background:linear-gradient(180deg,rgba(0,0,0,0.6),transparent);z-index:5;">
-          <div style="display:flex;gap:4px;">
-            ${userStories.map((_, i) => `<div style="flex:1;height:2.5px;border-radius:999px;background:${i <= slideIdx ? "#fff" : "rgba(255,255,255,0.32)"};"></div>`).join("")}
-          </div>
-          <div style="display:flex;align-items:center;justify-content:space-between;">
-            <div style="display:flex;align-items:center;gap:10px;">
-              <button type="button" id="ipv-back" class="xf-glass-btn" style="padding:5px 10px;">‹</button>
-              <img src="${av}" style="width:34px;height:34px;border-radius:50%;object-fit:cover;">
-              <div>
-                <div style="font-size:14px;font-weight:750;">${isMine ? "My status" : (s.user_name || "Contact")}</div>
-                <div style="font-size:11px;opacity:0.75;">${new Date(s.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div>
-              </div>
-            </div>
-            ${isMine ? `<button type="button" id="ipv-del" class="xf-glass-btn" style="color:#fca5a5;">Delete</button>` : ""}
-          </div>
-        </div>
-        <div id="ipv-tap-stage" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;position:relative;cursor:pointer;">
-          ${centerStage}
-          ${s.caption ? `<div style="margin-top:14px;padding:8px 16px;border-radius:999px;background:rgba(0,0,0,0.55);font-size:14px;">${s.caption}</div>` : ""}
-        </div>
-        ${footerHtml}
-      `;
-
-      ipViewer.classList.add("open");
-      $("ipv-back").onclick = () => { clearTimeout(slideTimer); ipViewer.classList.remove("open"); };
-
-      if ($("ipv-del")) {
-        $("ipv-del").onclick = async () => {
-          await window.api(`/api/statuses/${s.id}`, { method: "DELETE" });
-          xfStatuses = xfStatuses.filter(x => x.id !== s.id);
-          ipViewer.classList.remove("open");
-          renderStatusAndXField();
-        };
-      }
-
-      $("ipv-tap-stage").onclick = e => {
-        if (e.target.tagName === "AUDIO" || e.target.tagName === "VIDEO") return;
-        const rect = $("ipv-tap-stage").getBoundingClientRect();
-        if (e.clientX - rect.left < rect.width * 0.32) slideIdx--;
-        else slideIdx++;
-        renderSlide();
-      };
-
-      async function sendStatusReplyText(txt) {
-        await window.api(`/api/statuses/${s.id}/reply`, {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ownerId: s.user_id, message: txt, statusPreview: cleanTxt || s.caption || s.type })
-        });
-        if (typeof showPopupNotification === "function") showPopupNotification("Sent", `Delivered to ${s.user_name}`);
-      }
-
-      ipViewer.querySelectorAll("[data-ipv-react]").forEach(btn => {
-        btn.onclick = async () => { await sendStatusReplyText(btn.dataset.ipvReact); slideIdx++; renderSlide(); };
-      });
-      if ($("ipv-reply-send")) {
-        $("ipv-reply-send").onclick = async () => {
-          const val = $("ipv-reply-inp").value.trim();
-          if (!val) return;
-          await sendStatusReplyText(val);
-          $("ipv-reply-inp").value = "";
-          slideIdx++; renderSlide();
-        };
-      }
-
-      slideTimer = setTimeout(() => { slideIdx++; renderSlide(); }, s.type === "video" ? 10000 : 5000);
-    }
-
-    renderSlide();
-  }
-   // 3. Pro X-Style Post Composer (Keyboard-Pinned Toolbar, Undo/Redo, Exact X Icons & "Who can reply?" Sheet)
   const xComp = document.createElement("div");
   xComp.id = "xf-x-composer";
   xComp.style.cssText = "display:none;position:fixed;left:0;right:0;top:0;height:100dvh;z-index:3800;background:#071219;color:#f1f5f9;flex-direction:column;";
   document.body.appendChild(xComp);
 
-  // Keep composer height locked strictly above mobile keyboard using visualViewport
   function syncComposerToKeyboard() {
-    if (!xComp.classList.contains("open")) return;
+    if (xComp.style.display !== "flex") return;
     const vv = window.visualViewport;
     if (vv) {
       xComp.style.height = vv.height + "px";
       xComp.style.top = vv.offsetTop + "px";
-    } else {
-      xComp.style.height = "100dvh";
-      xComp.style.top = "0px";
     }
   }
   if (window.visualViewport) {
@@ -942,11 +675,11 @@ window.addEventListener("DOMContentLoaded", () => {
   }
 
   const REPLY_POLICIES = [
-    { id: "everyone", label: "Everyone", icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>` },
-    { id: "verified", label: "Verified accounts", icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2l2.4 2.4 3.4-.4.4 3.4L20.6 10l-2.4 2.4.4 3.4-3.4.4L12 18.6l-2.4-2.4-3.4.4-.4-3.4L3.4 10l2.4-2.4-.4-3.4 3.4-.4L12 2z"/><polyline points="9 10 11 12 15 8"/></svg>` },
-    { id: "following", label: "Accounts you follow", icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></svg>` },
-    { id: "mentioned", label: "Only accounts you mention", icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.92 7.94"/></svg>` },
-    { id: "following_and_followers", label: "Accounts you follow and who they follow", icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>` }
+    { id: "everyone", label: "Everyone" },
+    { id: "verified", label: "Verified accounts" },
+    { id: "following", label: "Accounts you follow" },
+    { id: "mentioned", label: "Only accounts you mention" },
+    { id: "following_and_followers", label: "Accounts you follow and who they follow" }
   ];
 
   function openXPostComposer() {
@@ -958,6 +691,7 @@ window.addEventListener("DOMContentLoaded", () => {
     let draftText = "";
     let undoStack = [""];
     let redoStack = [];
+
     function drawXComp() {
       const meProf = getMyRealProfile();
       const activePol = REPLY_POLICIES.find(r => r.id === replyPolicy) || REPLY_POLICIES[0];
@@ -995,20 +729,14 @@ window.addEventListener("DOMContentLoaded", () => {
           ${previewStrip}
         </div>
 
-        <!-- Pinned Directly Above Keyboard: Row 1 (Who Can Reply + Undo/Redo) & Row 2 (Exact 7 Monochrome X Icons) -->
         <div style="flex-shrink:0;background:rgba(10, 22, 30, 0.96);border-top:1px solid rgba(148,163,184,0.16);">
           <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 14px;border-bottom:1px solid rgba(148,163,184,0.12);">
             <button type="button" id="xc-who-btn" style="border:0;background:transparent;color:var(--xf-muted,#94a3b8);font-size:12.5px;font-weight:700;display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
-              ${activePol.icon}
-              <span>${replyLabel}</span>
+              <span>🌐 ${replyLabel}</span>
             </button>
             <div style="display:flex;align-items:center;gap:12px;color:var(--xf-muted,#94a3b8);">
-              <button type="button" id="xc-undo" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:2px;" title="Undo">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
-              </button>
-              <button type="button" id="xc-redo" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:2px;" title="Redo">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/></svg>
-              </button>
+              <button type="button" id="xc-undo" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:2px;" title="Undo">↶</button>
+              <button type="button" id="xc-redo" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:2px;" title="Redo">↷</button>
             </div>
           </div>
 
@@ -1019,19 +747,19 @@ window.addEventListener("DOMContentLoaded", () => {
             <button type="button" id="xc-ic-cam" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:4px;" title="Camera">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
             </button>
-            <button type="button" id="xc-ic-voice" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:4px;" title="Voice / Reel">
+            <button type="button" id="xc-ic-voice" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:4px;" title="Reel">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
             </button>
-            <button type="button" id="xc-ic-live" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:4px;" title="Go Live Tag">
+            <button type="button" id="xc-ic-live" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:4px;" title="LIVE Tag">
               <svg width="22" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="6" width="20" height="12" rx="2.5"/><text x="5.5" y="14.5" font-size="6.5" font-weight="800" fill="currentColor" stroke="none">LIVE</text></svg>
             </button>
-            <button type="button" id="xc-ic-video" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:4px;" title="Video / GIF">
+            <button type="button" id="xc-ic-video" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:4px;" title="Video">
               <svg width="22" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="6" width="20" height="12" rx="2.5"/><text x="6.5" y="14.5" font-size="6.5" font-weight="800" fill="currentColor" stroke="none">VID</text></svg>
             </button>
             <button type="button" id="xc-ic-portal" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:4px;" title="Link Universe Portal">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
             </button>
-            <button type="button" id="xc-ic-more" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:4px;" title="Add Thread / More">
+            <button type="button" id="xc-ic-more" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:4px;" title="Add Thread">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
             </button>
             <input type="file" id="xc-img-files" accept="image/*" multiple hidden>
@@ -1040,7 +768,6 @@ window.addEventListener("DOMContentLoaded", () => {
           </div>
         </div>
 
-        <!-- Exact X "Who can reply?" Bottom Sheet Modal -->
         <div id="xc-who-sheet" style="display:none;position:fixed;inset:0;z-index:3900;background:rgba(0,0,0,0.65);align-items:flex-end;justify-content:center;">
           <div style="width:min(520px,100%);background:#0d171f;border-top-left-radius:24px;border-top-right-radius:24px;border-top:1px solid rgba(255,255,255,0.14);padding:18px 18px 24px;display:flex;flex-direction:column;gap:14px;">
             <div style="display:flex;align-items:center;justify-content:space-between;">
@@ -1050,7 +777,7 @@ window.addEventListener("DOMContentLoaded", () => {
             <div style="display:flex;flex-direction:column;gap:4px;">
               ${REPLY_POLICIES.map(pol => `
                 <button type="button" data-pick-pol="${pol.id}" style="display:flex;align-items:center;justify-content:space-between;padding:12px 6px;border:0;background:transparent;color:#f1f5f9;font-size:14.5px;text-align:left;cursor:pointer;">
-                  <span style="display:flex;align-items:center;gap:12px;">${pol.icon}<span>${pol.label}</span></span>
+                  <span>${pol.label}</span>
                   <span style="width:20px;height:20px;border-radius:50%;border:2px solid ${replyPolicy === pol.id ? "#fff" : "rgba(255,255,255,0.35)"};display:grid;place-items:center;">
                     ${replyPolicy === pol.id ? `<span style="width:10px;height:10px;border-radius:50%;background:#fff;"></span>` : ""}
                   </span>
@@ -1061,7 +788,8 @@ window.addEventListener("DOMContentLoaded", () => {
           </div>
         </div>
       `;
-      xComp.classList.add("open");
+
+      xComp.style.display = "flex";
       syncComposerToKeyboard();
 
       const ta = $("xc-text");
@@ -1072,7 +800,7 @@ window.addEventListener("DOMContentLoaded", () => {
         if (undoStack[undoStack.length - 1] !== draftText) undoStack.push(draftText);
       };
 
-      $("xc-cancel").onclick = () => { xComp.classList.remove("open"); };
+      $("xc-cancel").onclick = () => { xComp.style.display = "none"; };
       $("xc-undo").onclick = () => {
         if (undoStack.length > 1) {
           redoStack.push(undoStack.pop());
@@ -1088,7 +816,6 @@ window.addEventListener("DOMContentLoaded", () => {
         }
       };
 
-      // Who Can Reply Bottom Sheet
       $("xc-who-btn").onclick = () => { $("xc-who-sheet").style.display = "flex"; };
       $("xc-who-close").onclick = () => { $("xc-who-sheet").style.display = "none"; };
       $("xc-who-apply").onclick = () => { $("xc-who-sheet").style.display = "none"; drawXComp(); };
@@ -1100,7 +827,6 @@ window.addEventListener("DOMContentLoaded", () => {
         };
       });
 
-      // 7 Bottom Toolbar Actions
       $("xc-ic-gallery").onclick = () => $("xc-img-files").click();
       $("xc-ic-cam").onclick = () => $("xc-cam-file").click();
       $("xc-ic-video").onclick = () => $("xc-vid-file").click();
@@ -1163,7 +889,7 @@ window.addEventListener("DOMContentLoaded", () => {
               content
             })
           });
-          xComp.classList.remove("open");
+          xComp.style.display = "none";
           await loadStatusAndXField();
         } catch (err) {
           alert("Could not publish post: " + err.message);
@@ -1175,4 +901,7 @@ window.addEventListener("DOMContentLoaded", () => {
 
     drawXComp();
   }
+
+  fabBtn.onclick = () => openXPostComposer();
 });
+
