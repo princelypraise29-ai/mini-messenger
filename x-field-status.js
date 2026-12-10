@@ -918,102 +918,234 @@ window.addEventListener("DOMContentLoaded", () => {
 
     renderSlide();
   }
-  // 3. Sleek X-Style Post Composer (Matches X Mobile UI + Guaranteed Publishing)
+   // 3. Pro X-Style Post Composer (Keyboard-Pinned Toolbar, Undo/Redo, Exact X Icons & "Who can reply?" Sheet)
   const xComp = document.createElement("div");
   xComp.id = "xf-x-composer";
-  xComp.style.background = "#05070B";
+  xComp.style.cssText = "display:none;position:fixed;left:0;right:0;top:0;height:100dvh;z-index:3800;background:#071219;color:#f1f5f9;flex-direction:column;";
   document.body.appendChild(xComp);
+
+  // Keep composer height locked strictly above mobile keyboard using visualViewport
+  function syncComposerToKeyboard() {
+    if (!xComp.classList.contains("open")) return;
+    const vv = window.visualViewport;
+    if (vv) {
+      xComp.style.height = vv.height + "px";
+      xComp.style.top = vv.offsetTop + "px";
+    } else {
+      xComp.style.height = "100dvh";
+      xComp.style.top = "0px";
+    }
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", syncComposerToKeyboard);
+    window.visualViewport.addEventListener("scroll", syncComposerToKeyboard);
+  }
+
+  const REPLY_POLICIES = [
+    { id: "everyone", label: "Everyone", icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>` },
+    { id: "verified", label: "Verified accounts", icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2l2.4 2.4 3.4-.4.4 3.4L20.6 10l-2.4 2.4.4 3.4-3.4.4L12 18.6l-2.4-2.4-3.4.4-.4-3.4L3.4 10l2.4-2.4-.4-3.4 3.4-.4L12 2z"/><polyline points="9 10 11 12 15 8"/></svg>` },
+    { id: "following", label: "Accounts you follow", icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></svg>` },
+    { id: "mentioned", label: "Only accounts you mention", icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.92 7.94"/></svg>` },
+    { id: "following_and_followers", label: "Accounts you follow and who they follow", icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>` }
+  ];
 
   function openXPostComposer() {
     let uploadedUrls = [];
     let postType = "text";
-
+    let replyPolicy = "everyone";
+    let selectedUniverseId = "none";
+    let isLiveTag = false;
+    let draftText = "";
+    let undoStack = [""];
+    let redoStack = [];
     function drawXComp() {
       const meProf = getMyRealProfile();
+      const activePol = REPLY_POLICIES.find(r => r.id === replyPolicy) || REPLY_POLICIES[0];
+      const replyLabel = replyPolicy === "everyone" ? "Everyone can reply" : activePol.label;
+      const linkedUniv = (xfFeedData.universes || []).find(u => u.id === selectedUniverseId);
+
       const previewStrip = uploadedUrls.length
-        ? `<div style="display:flex;gap:8px;overflow-x:auto;padding:8px 0;">
+        ? `<div style="display:flex;gap:8px;overflow-x:auto;padding:6px 0;">
             ${uploadedUrls.map(u => postType === "image"
-              ? `<img src="${u}" style="height:140px;border-radius:14px;border:1px solid rgba(255,255,255,0.15);">`
-              : `<video src="${u}" controls style="height:150px;border-radius:14px;"></video>`
+              ? `<img src="${u}" style="height:130px;border-radius:14px;border:1px solid rgba(255,255,255,0.16);">`
+              : `<video src="${u}" controls style="height:140px;border-radius:14px;"></video>`
             ).join("")}
           </div>`
         : "";
 
+      const tagBadges = [
+        isLiveTag ? `<span class="xf-glass-btn active" style="font-size:11px;padding:3px 9px;">● LIVE Drop</span>` : "",
+        linkedUniv ? `<span class="xf-glass-btn active" style="font-size:11px;padding:3px 9px;">🪐 Portal: ${linkedUniv.name}</span>` : ""
+      ].filter(Boolean).join(" ");
+
       xComp.innerHTML = `
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px;">
-          <button type="button" id="xc-cancel" style="border:0;background:transparent;color:#fff;font-size:20px;cursor:pointer;">✕</button>
-          <button type="button" id="xc-publish" class="xf-glass-btn active" style="padding:7px 18px;font-size:13.5px;">Post</button>
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;flex-shrink:0;">
+          <button type="button" id="xc-cancel" style="border:0;background:transparent;color:inherit;font-size:21px;cursor:pointer;padding:4px;">✕</button>
+          <button type="button" id="xc-publish" class="xf-glass-btn active" style="padding:7px 20px;font-size:13.5px;">Post</button>
         </div>
 
-        <div style="flex:1;overflow-y:auto;padding:8px 16px;display:flex;flex-direction:column;gap:12px;">
-          <div style="display:flex;gap:12px;">
+        <div style="flex:1;overflow-y:auto;padding:4px 16px 12px;display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;gap:11px;align-items:flex-start;">
             <img src="${meProf.avatar_url}" style="width:38px;height:38px;border-radius:50%;object-fit:cover;flex-shrink:0;">
-            <div style="flex:1;">
-              <div style="font-size:12px;opacity:0.65;margin-bottom:4px;">${meProf.display_name} · @${meProf.username}</div>
-              <textarea id="xc-text" rows="5" placeholder="What’s happening?" style="width:100%;background:transparent;border:0;outline:none;color:#fff;font-size:17px;line-height:1.45;resize:none;"></textarea>
+            <div style="flex:1;min-width:0;">
+              <textarea id="xc-text" rows="4" placeholder="What’s happening?" style="width:100%;background:transparent;border:0;outline:none;color:inherit;font-size:17px;line-height:1.45;resize:none;">${draftText}</textarea>
             </div>
           </div>
+          ${tagBadges ? `<div style="display:flex;gap:6px;flex-wrap:wrap;">${tagBadges}</div>` : ""}
           ${previewStrip}
         </div>
 
-        <div style="padding:10px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:space-between;gap:8px;">
-          <div style="display:flex;align-items:center;gap:6px;">
-            <button type="button" id="xc-add-imgs" class="xf-glass-btn" style="padding:6px 10px;" title="Photos / Carousel">🖼️</button>
-            <button type="button" id="xc-add-reel" class="xf-glass-btn" style="padding:6px 10px;" title="Short Reel">📱</button>
-            <button type="button" id="xc-add-long" class="xf-glass-btn" style="padding:6px 10px;" title="Long Video">🎬</button>
+        <!-- Pinned Directly Above Keyboard: Row 1 (Who Can Reply + Undo/Redo) & Row 2 (Exact 7 Monochrome X Icons) -->
+        <div style="flex-shrink:0;background:rgba(10, 22, 30, 0.96);border-top:1px solid rgba(148,163,184,0.16);">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 14px;border-bottom:1px solid rgba(148,163,184,0.12);">
+            <button type="button" id="xc-who-btn" style="border:0;background:transparent;color:var(--xf-muted,#94a3b8);font-size:12.5px;font-weight:700;display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+              ${activePol.icon}
+              <span>${replyLabel}</span>
+            </button>
+            <div style="display:flex;align-items:center;gap:12px;color:var(--xf-muted,#94a3b8);">
+              <button type="button" id="xc-undo" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:2px;" title="Undo">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+              </button>
+              <button type="button" id="xc-redo" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:2px;" title="Redo">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;color:var(--xf-muted,#94a3b8);">
+            <button type="button" id="xc-ic-gallery" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:4px;" title="Gallery / Carousel">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            </button>
+            <button type="button" id="xc-ic-cam" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:4px;" title="Camera">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+            </button>
+            <button type="button" id="xc-ic-voice" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:4px;" title="Voice / Reel">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+            </button>
+            <button type="button" id="xc-ic-live" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:4px;" title="Go Live Tag">
+              <svg width="22" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="6" width="20" height="12" rx="2.5"/><text x="5.5" y="14.5" font-size="6.5" font-weight="800" fill="currentColor" stroke="none">LIVE</text></svg>
+            </button>
+            <button type="button" id="xc-ic-video" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:4px;" title="Video / GIF">
+              <svg width="22" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="6" width="20" height="12" rx="2.5"/><text x="6.5" y="14.5" font-size="6.5" font-weight="800" fill="currentColor" stroke="none">VID</text></svg>
+            </button>
+            <button type="button" id="xc-ic-portal" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:4px;" title="Link Universe Portal">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            </button>
+            <button type="button" id="xc-ic-more" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:4px;" title="Add Thread / More">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+            </button>
             <input type="file" id="xc-img-files" accept="image/*" multiple hidden>
+            <input type="file" id="xc-cam-file" accept="image/*,video/*" capture="environment" hidden>
             <input type="file" id="xc-vid-file" accept="video/*" hidden>
           </div>
-          <select id="xc-univ-link" class="xf-glass-btn" style="max-width:190px;padding:6px 10px;font-size:11.5px;background:rgba(15,23,42,0.9);">
-            <option value="none">Everyone can reply</option>
-            ${(xfFeedData.universes || []).map(u => `<option value="${u.id}">Portal: ${u.name}</option>`).join("")}
-          </select>
+        </div>
+
+        <!-- Exact X "Who can reply?" Bottom Sheet Modal -->
+        <div id="xc-who-sheet" style="display:none;position:fixed;inset:0;z-index:3900;background:rgba(0,0,0,0.65);align-items:flex-end;justify-content:center;">
+          <div style="width:min(520px,100%);background:#0d171f;border-top-left-radius:24px;border-top-right-radius:24px;border-top:1px solid rgba(255,255,255,0.14);padding:18px 18px 24px;display:flex;flex-direction:column;gap:14px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+              <strong style="font-size:17px;">Who can reply?</strong>
+              <button type="button" id="xc-who-close" style="border:0;background:transparent;color:#fff;font-size:19px;cursor:pointer;">✕</button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:4px;">
+              ${REPLY_POLICIES.map(pol => `
+                <button type="button" data-pick-pol="${pol.id}" style="display:flex;align-items:center;justify-content:space-between;padding:12px 6px;border:0;background:transparent;color:#f1f5f9;font-size:14.5px;text-align:left;cursor:pointer;">
+                  <span style="display:flex;align-items:center;gap:12px;">${pol.icon}<span>${pol.label}</span></span>
+                  <span style="width:20px;height:20px;border-radius:50%;border:2px solid ${replyPolicy === pol.id ? "#fff" : "rgba(255,255,255,0.35)"};display:grid;place-items:center;">
+                    ${replyPolicy === pol.id ? `<span style="width:10px;height:10px;border-radius:50%;background:#fff;"></span>` : ""}
+                  </span>
+                </button>
+              `).join("")}
+            </div>
+            <button type="button" id="xc-who-apply" style="width:100%;padding:12px;border-radius:999px;border:0;background:#f8fafc;color:#05070B;font-size:14.5px;font-weight:800;cursor:pointer;">Apply</button>
+          </div>
         </div>
       `;
-
       xComp.classList.add("open");
-      $("xc-cancel").onclick = () => xComp.classList.remove("open");
+      syncComposerToKeyboard();
 
-      $("xc-add-imgs").onclick = () => $("xc-img-files").click();
-      $("xc-img-files").onchange = async e => {
-        const files = [...(e.target.files || [])];
+      const ta = $("xc-text");
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+      ta.oninput = () => {
+        draftText = ta.value;
+        if (undoStack[undoStack.length - 1] !== draftText) undoStack.push(draftText);
+      };
+
+      $("xc-cancel").onclick = () => { xComp.classList.remove("open"); };
+      $("xc-undo").onclick = () => {
+        if (undoStack.length > 1) {
+          redoStack.push(undoStack.pop());
+          draftText = undoStack[undoStack.length - 1] || "";
+          ta.value = draftText;
+        }
+      };
+      $("xc-redo").onclick = () => {
+        if (redoStack.length) {
+          draftText = redoStack.pop();
+          undoStack.push(draftText);
+          ta.value = draftText;
+        }
+      };
+
+      // Who Can Reply Bottom Sheet
+      $("xc-who-btn").onclick = () => { $("xc-who-sheet").style.display = "flex"; };
+      $("xc-who-close").onclick = () => { $("xc-who-sheet").style.display = "none"; };
+      $("xc-who-apply").onclick = () => { $("xc-who-sheet").style.display = "none"; drawXComp(); };
+      xComp.querySelectorAll("[data-pick-pol]").forEach(btn => {
+        btn.onclick = () => {
+          replyPolicy = btn.dataset.pickPol;
+          drawXComp();
+          $("xc-who-sheet").style.display = "flex";
+        };
+      });
+
+      // 7 Bottom Toolbar Actions
+      $("xc-ic-gallery").onclick = () => $("xc-img-files").click();
+      $("xc-ic-cam").onclick = () => $("xc-cam-file").click();
+      $("xc-ic-video").onclick = () => $("xc-vid-file").click();
+      $("xc-ic-voice").onclick = () => { postType = "reel"; $("xc-vid-file").click(); };
+      $("xc-ic-live").onclick = () => { isLiveTag = !isLiveTag; drawXComp(); };
+      $("xc-ic-portal").onclick = () => {
+        const univs = xfFeedData.universes || [];
+        if (!univs.length) return alert("Create a Universe first (+ Universe) to attach a portal button.");
+        const names = univs.map((u, i) => `${i + 1}. ${u.name}`).join("\n");
+        const pick = prompt("Select Universe number to link (or 0 to remove):\n" + names);
+        const idx = Number(pick) - 1;
+        selectedUniverseId = univs[idx] ? univs[idx].id : "none";
+        drawXComp();
+      };
+      $("xc-ic-more").onclick = () => {
+        draftText += (draftText ? "\n\n1/ " : "1/ ");
+        drawXComp();
+      };
+
+      async function handleUploadFiles(fileList, forcedType) {
+        const files = [...(fileList || [])];
         if (!files.length) return;
-        $("xc-add-imgs").textContent = "⏳";
+        $("xc-publish").textContent = "Uploading...";
         try {
           for (const f of files) {
             const fd = new FormData(); fd.append("media", f);
             const up = await window.api("/api/upload", { method: "POST", body: fd });
             if (up.url || up.mediaUrl) uploadedUrls.push(up.url || up.mediaUrl);
           }
-          postType = "image";
+          postType = forcedType || (files[0].type.startsWith("video/") ? "video" : "image");
           drawXComp();
         } catch (err) {
           alert(err.message);
-          $("xc-add-imgs").textContent = "🖼️";
+          $("xc-publish").textContent = "Post";
         }
-      };
+      }
 
-      const pickVid = modeType => { postType = modeType; $("xc-vid-file").click(); };
-      $("xc-add-reel").onclick = () => pickVid("reel");
-      $("xc-add-long").onclick = () => pickVid("video");
-      $("xc-vid-file").onchange = async e => {
-        const f = e.target.files?.[0];
-        if (!f) return;
-        try {
-          const fd = new FormData(); fd.append("media", f);
-          const up = await window.api("/api/upload", { method: "POST", body: fd });
-          uploadedUrls = [up.url || up.mediaUrl];
-          drawXComp();
-        } catch (err) {
-          alert(err.message);
-        }
-      };
+      $("xc-img-files").onchange = e => handleUploadFiles(e.target.files, "image");
+      $("xc-cam-file").onchange = e => handleUploadFiles(e.target.files, null);
+      $("xc-vid-file").onchange = e => handleUploadFiles(e.target.files, "video");
 
       $("xc-publish").onclick = async () => {
         const content = $("xc-text").value.trim();
         if (!content && !uploadedUrls.length) return alert("Write something or attach media first.");
-        const univId = $("xc-univ-link").value;
-        const endpoint = univId !== "none" ? `/api/fields/${univId}/posts` : "/api/field-posts";
+        const endpoint = selectedUniverseId !== "none" ? `/api/fields/${selectedUniverseId}/posts` : "/api/field-posts";
 
         const btn = $("xc-publish");
         btn.disabled = true; btn.textContent = "Posting...";
@@ -1022,11 +1154,12 @@ window.addEventListener("DOMContentLoaded", () => {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              field_id: univId !== "none" ? univId : null,
+              field_id: selectedUniverseId !== "none" ? selectedUniverseId : null,
               scope: "public_field",
               media_type: postType,
               media_url: uploadedUrls[0] || "",
               media_urls: uploadedUrls,
+              tag: isLiveTag ? "LIVE" : "Field",
               content
             })
           });
