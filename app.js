@@ -47,6 +47,9 @@ app.get('/ui-polish-nav.js', (req, res) => {
 app.get('/x-field-status.js', (req, res) => {
   res.sendFile(__dirname + '/x-field-status.js');
 });
+app.get('/user-wall-profile.js', (req, res) => {
+  res.sendFile(__dirname + '/user-wall-profile.js');
+});
 app.get('/status-dock.js', (req, res) => {
   res.sendFile(__dirname + '/status-dock.js');
 });
