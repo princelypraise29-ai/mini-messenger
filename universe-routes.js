@@ -519,4 +519,172 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
       res.status(500).json({ error: err.message });
     }
   });
+    // 8. Full User Profile Wall (Public Details, Real-Time Followers/Hypes, Universes & Chronological Posts)
+  app.get('/api/users/:targetId/wall', async (req, res) => {
+    try {
+      const me = await getAuthUser(req);
+      if (!me) return res.status(401).json({ error: 'Unauthorized' });
+      const targetId = req.params.targetId;
+
+      const { data: userLookup } = await supabaseAdmin.auth.admin.getUserById(targetId).catch(() => ({ data: { user: null } }));
+      const targetUser = userLookup?.user;
+      const meta = targetUser?.user_metadata || {};
+      const displayName = meta.full_name || meta.name || targetUser?.email?.split('@')[0] || 'Member';
+      const username = (meta.username || displayName).toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 15) || 'user';
+
+      const [
+        followersRes,
+        followingRes,
+        hypesRes,
+        isFolRes,
+        isHypeRes,
+        safetyRes,
+        memRes,
+        postsRes,
+        privRes
+      ] = await Promise.all([
+        supabaseAdmin.from('user_follows').select('*', { count: 'exact', head: true }).eq('following_id', targetId),
+        supabaseAdmin.from('user_follows').select('*', { count: 'exact', head: true }).eq('follower_id', targetId),
+        supabaseAdmin.from('user_hypes').select('*', { count: 'exact', head: true }).eq('to_user_id', targetId),
+        supabaseAdmin.from('user_follows').select('follower_id').eq('follower_id', me.id).eq('following_id', targetId).maybeSingle(),
+        supabaseAdmin.from('user_hypes').select('from_user_id').eq('from_user_id', me.id).eq('to_user_id', targetId).maybeSingle(),
+        supabaseAdmin.from('user_safety_actions').select('kind').eq('actor_id', me.id).eq('target_id', targetId),
+        supabaseAdmin.from('field_members').select('field_id, role').eq('user_id', targetId),
+        supabaseAdmin.from('field_posts').select('*').eq('author_id', targetId).eq('scope', 'public_field').order('created_at', { ascending: false }).limit(80),
+        supabaseAdmin.from('user_privacy_settings').select('*').eq('user_id', targetId).maybeSingle()
+      ]);
+
+      const fieldIds = (memRes.data || []).map((m) => m.field_id);
+      const { data: univs } = fieldIds.length
+        ? await supabaseAdmin.from('fields').select('*').in('id', fieldIds)
+        : { data: [] };
+
+      const roleMap = new Map((memRes.data || []).map((m) => [m.field_id, m.role]));
+      const universes = (univs || []).map((u) => ({ ...u, memberRole: roleMap.get(u.id) || 'citizen' }));
+      const safetyKinds = new Set((safetyRes.data || []).map((s) => s.kind));
+      const priv = privRes.data || {};
+
+      res.json({
+        profile: {
+          id: targetId,
+          display_name: displayName,
+          username,
+          avatar_url: meta.avatar_url || meta.picture || '',
+          bio: meta.bio || priv.bio || 'Exploring Super Messenger',
+          location: meta.location || '',
+          website: meta.website || '',
+          joined_at: targetUser?.created_at || null,
+          allow_dm: priv.allow_field_dm !== false
+        },
+        stats: {
+          followers: followersRes.count || 0,
+          following: followingRes.count || 0,
+          hypes: hypesRes.count || 0,
+          posts: (postsRes.data || []).length
+        },
+        viewerState: {
+          isMe: me.id === targetId,
+          isFollowing: Boolean(isFolRes.data),
+          isHyped: Boolean(isHypeRes.data),
+          isBlocked: safetyKinds.has('block'),
+          isMutedFeed: safetyKinds.has('mute_feed')
+        },
+        universes,
+        posts: (postsRes.data || []).map((p) => ({
+          ...p,
+          author_name: displayName,
+          author_username: username,
+          author_avatar: meta.avatar_url || meta.picture || ''
+        }))
+      });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+  // 9. Real-Time Hype User (Positive Endorsement)
+  app.post('/api/users/:targetId/hype', async (req, res) => {
+    try {
+      const me = await getAuthUser(req);
+      if (!me) return res.status(401).json({ error: 'Unauthorized' });
+      const targetId = req.params.targetId;
+      if (targetId === me.id) return res.status(400).json({ error: 'Cannot hype yourself' });
+
+      const { data: existing } = await supabaseAdmin
+        .from('user_hypes')
+        .select('from_user_id')
+        .eq('from_user_id', me.id)
+        .eq('to_user_id', targetId)
+        .maybeSingle();
+
+      let hyped = false;
+      if (existing) {
+        await supabaseAdmin.from('user_hypes').delete().eq('from_user_id', me.id).eq('to_user_id', targetId);
+      } else {
+        await supabaseAdmin.from('user_hypes').insert([{ from_user_id: me.id, to_user_id: targetId }]);
+        hyped = true;
+      }
+
+      const { count } = await supabaseAdmin
+        .from('user_hypes')
+        .select('*', { count: 'exact', head: true })
+        .eq('to_user_id', targetId);
+
+      io.emit('user:hype_updated', { targetId, hypes: count || 0 });
+      res.json({ hyped, hypes: count || 0 });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // 10. Privacy & Safety Actions (Block/Unblock, Hide from Feed, Report User)
+  app.post('/api/users/:targetId/safety', async (req, res) => {
+    try {
+      const me = await getAuthUser(req);
+      if (!me) return res.status(401).json({ error: 'Unauthorized' });
+      const targetId = req.params.targetId;
+      const { action, reason } = req.body; // 'block' | 'mute_feed' | 'report'
+
+      if (action === 'report') {
+        await supabaseAdmin.from('user_reports').insert([{
+          reporter_id: me.id,
+          target_id: targetId,
+          reason: (reason || 'Reported from profile wall').trim()
+        }]);
+        return res.json({ reported: true });
+      }
+
+      if (!['block', 'mute_feed'].includes(action)) return res.status(400).json({ error: 'Invalid action' });
+
+      const { data: existing } = await supabaseAdmin
+        .from('user_safety_actions')
+        .select('actor_id')
+        .eq('actor_id', me.id)
+        .eq('target_id', targetId)
+        .eq('kind', action)
+        .maybeSingle();
+
+      let active = false;
+      if (existing) {
+        await supabaseAdmin.from('user_safety_actions').delete().eq('actor_id', me.id).eq('target_id', targetId).eq('kind', action);
+      } else {
+        await supabaseAdmin.from('user_safety_actions').insert([{ actor_id: me.id, target_id: targetId, kind: action }]);
+        active = true;
+      }
+      res.json({ active });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.get('/api/users/safety/hidden-ids', async (req, res) => {
+    try {
+      const me = await getAuthUser(req);
+      if (!me) return res.status(401).json({ error: 'Unauthorized' });
+      const { data } = await supabaseAdmin.from('user_safety_actions').select('target_id').eq('actor_id', me.id);
+      res.json((data || []).map((r) => r.target_id));
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
 };
