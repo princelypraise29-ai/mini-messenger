@@ -11,8 +11,8 @@ window.addEventListener("DOMContentLoaded", () => {
     `<svg xmlns="${SVG_NS}" width="120" height="120" viewBox="0 0 120 120" fill="none" stroke="rgba(255,255,255,0.045)" stroke-width="1.2"><circle cx="24" cy="24" r="10"/><path d="M78 18l10 18H68z"/><rect x="18" y="76" width="16" height="16" rx="4"/><path d="M76 84c6-8 16-8 22 0"/><circle cx="60" cy="56" r="4"/></svg>`
   );
 
-  const FALLBACK_AV = "data:image/svg+xml;utf8," + encodeURIComponent(
-    `<svg xmlns="${SVG_NS}" viewBox="0 0 80 80"><rect width="80" height="80" rx="40" fill="#1e293b"/><circle cx="40" cy="31" r="14" fill="#cbd5e1"/><path d="M16 70c4-14 44-14 48 0" fill="#cbd5e1"/></svg>`
+    const FALLBACK_AV = "data:image/svg+xml;utf8," + encodeURIComponent(
+    '<svg xmlns="http://w3.org" viewBox="0 0 80 80"><rect width="80" height="80" rx="40" fill="#1e293b"/><circle cx="40" cy="31" r="14" fill="#cbd5e1"/><path d="M16 70c4-14 44-14 48 0" fill="#cbd5e1"/></svg>'
   );
 
   const FIELD_WALLPAPERS = {
@@ -204,6 +204,16 @@ window.addEventListener("DOMContentLoaded", () => {
   let xfStatuses = [];
   let xfFeedData = { meProfile: null, universes: [], myMemberships: [], publicPosts: [], chronologicalPosts: [], myLikes: [], myReposts: [] };
   let xfFollowingIds = new Set();
+  let xfIsLoading = true;
+  try {
+    const cached = JSON.parse(localStorage.getItem("sm_xf_cache") || "null");
+    if (cached?.feedData) {
+      xfFeedData = cached.feedData;
+      xfStatuses = cached.statuses || [];
+      xfFollowingIds = new Set(cached.followingIds || []);
+      xfIsLoading = false;
+    }
+  } catch (_) {}
 
   function cleanStatusText(raw) {
     return String(raw || "").split("||META:")[0].trim();
@@ -289,13 +299,25 @@ window.addEventListener("DOMContentLoaded", () => {
         window.api("/api/universe/discover").catch(() => ({ universes: [], myMemberships: [], publicPosts: [] })),
         window.api("/api/users/following/ids").catch(() => [])
       ]);
-      xfStatuses = Array.isArray(stList) ? stList : [];
-      xfFeedData = uData;
-      xfFollowingIds = new Set(Array.isArray(folIds) ? folIds : []);
-      renderStatusAndXField();
-    } catch (_) {
-      renderStatusAndXField();
-    }
+     xfStatuses = Array.isArray(stList) ? stList : [];
+xfFeedData = uData;
+const mergedFol = [
+  ...(Array.isArray(uData.followingIds) ? uData.followingIds : []),
+  ...(Array.isArray(folIds) ? folIds : [])
+];
+xfFollowingIds = new Set(mergedFol);
+xfIsLoading = false;
+try {
+  localStorage.setItem("sm_xf_cache", JSON.stringify({
+    statuses: xfStatuses,
+    feedData: xfFeedData,
+    followingIds: [...xfFollowingIds]
+  }));
+} catch (_) {
+  xfIsLoading = false;
+  renderStatusAndXField();
+}
+
   }
 
   function applyFieldWallpaper(panel) {
@@ -772,6 +794,11 @@ window.addEventListener("DOMContentLoaded", () => {
     let posts = xfActiveTab === "following"
       ? (xfFeedData.chronologicalPosts || xfFeedData.publicPosts || []).filter(p => xfFollowingIds.has(p.author_id) || joinedUnivIds.has(p.field_id))
       : (xfFeedData.publicPosts || []);
+
+    if (!posts.length && xfIsLoading) {
+  feedBox.innerHTML = `<div style="text-align:center;padding:44px 20px;opacity:0.65;font-size:13.5px;">Loading your feed...</div>`;
+  return;
+}
 
     if (!posts.length) {
       feedBox.innerHTML = `
