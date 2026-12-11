@@ -528,7 +528,6 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
       res.status(500).json({ error: err.message });
     }
   });
-
   app.post('/api/statuses/:statusId/reply', async (req, res) => {
     try {
       const user = await getAuthUser(req);
@@ -547,46 +546,4 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
     }
   });
 };
-        const dotsMenu = $("uwp-dots-menu");
-        $("uwp-dots-btn").onclick = e => {
-          e.stopPropagation();
-          dotsMenu.style.display = dotsMenu.style.display === "flex" ? "none" : "flex";
-        };
-        document.addEventListener("click", () => { if (dotsMenu) dotsMenu.style.display = "none"; }, { once: true });
 
-        if ($("uwp-m-copy")) {
-          $("uwp-m-copy").onclick = () => {
-            navigator.clipboard?.writeText(`${location.origin}/?u=${profile.username}`);
-            alert(`Copied @${profile.username} profile link!`);
-          };
-        }
-        if ($("uwp-m-mute")) {
-          $("uwp-m-mute").onclick = async () => {
-            const res = await window.api(`/api/users/${targetUserId}/safety`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "mute_feed" }) });
-            viewerState.isMutedFeed = res.active;
-            renderWall();
-          };
-        }
-        if ($("uwp-m-restrict")) {
-          $("uwp-m-restrict").onclick = async () => {
-            const res = await window.api(`/api/users/${targetUserId}/safety`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "restrict" }) });
-            viewerState.isRestricted = res.active;
-            renderWall();
-          };
-        }
-        if ($("uwp-m-block")) {
-          $("uwp-m-block").onclick = async () => {
-            const res = await window.api(`/api/users/${targetUserId}/safety`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "block" }) });
-            viewerState.isBlocked = res.active;
-            if (res.active) viewerState.isFollowing = false;
-            renderWall();
-          };
-        }
-        if ($("uwp-m-report")) {
-          $("uwp-m-report").onclick = async () => {
-            const reason = prompt(`Why are you reporting ${profile.display_name}?`);
-            if (!reason?.trim()) return;
-            await window.api(`/api/users/${targetUserId}/safety`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "report", reason }) });
-            alert("Report submitted and logged.");
-          };
-        }
