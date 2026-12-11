@@ -245,7 +245,11 @@ window.addEventListener("DOMContentLoaded", () => {
     const isStatus = tab === "status";
     document.body.classList.toggle("xf-status-active", isStatus);
 
-    if (isStatus) setTimeout(loadStatusAndXField, 40);
+        if (isStatus) {
+      renderStatusAndXField();
+      loadStatusAndXField();
+    }
+
     else if (tab === "universe") {
       const uPanel = $("tab-panel-universe");
       if (uPanel) uPanel.innerHTML = "";
@@ -1357,4 +1361,14 @@ window.addEventListener("DOMContentLoaded", () => {
   }
 
   fabBtn.onclick = () => openXPostComposer();
+    // Pre-render & guard #tab-panel-status so the old Super Status screen never flashes
+  setTimeout(() => {
+    const p = $("tab-panel-status");
+    if (!p) return;
+    renderStatusAndXField();
+    new MutationObserver(() => {
+      if (p.querySelector("#ss-hero-create, #ss-cards-grid")) renderStatusAndXField();
+    }).observe(p, { childList: true });
+  }, 150);
+
 });
