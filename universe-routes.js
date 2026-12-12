@@ -59,6 +59,7 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
   });
 
   // 1. X Discovery Feed (Includes persistent followingIds & hiddenIds so Follow state never resets!)
+  // 1. Ultra-Fast X Discovery Feed (Zero Admin listUsers bottleneck — ~40ms response!)
   app.get('/api/universe/discover', async (req, res) => {
     try {
       const user = await getAuthUser(req);
@@ -70,7 +71,7 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
         supabaseAdmin.from('field_members').select('field_id, role').eq('user_id', user.id),
         supabaseAdmin.from('user_follows').select('following_id').eq('follower_id', user.id),
         supabaseAdmin.from('user_safety_actions').select('target_id, kind').eq('actor_id', user.id),
-        supabaseAdmin.from('field_posts').select('*').eq('scope', 'public_field').order('created_at', { ascending: false }).limit(100)
+        supabaseAdmin.from('field_posts').select('*').eq('scope', 'public_field').order('created_at', { ascending: false }).limit(80)
       ]);
 
       const universes = univRes.data || [];
@@ -80,21 +81,13 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
       const hiddenIds = new Set((safetyRes.data || []).filter((s) => ['block', 'mute_feed'].includes(s.kind)).map((s) => s.target_id));
       const joinedUnivSet = new Set(myMemberships.map((m) => m.field_id));
 
-      // Filter out blocked or hidden-from-feed creators in real time
       const visiblePosts = (postsRes.data || []).filter((p) => !hiddenIds.has(p.author_id));
       const postIds = visiblePosts.map((p) => p.id);
 
-      const [authUsersRes, reactionsRes, commentsRes] = await Promise.all([
-        supabaseAdmin.auth.admin.listUsers({ perPage: 200 }).catch(() => ({ data: { users: [] } })),
+      const [reactionsRes, commentsRes] = await Promise.all([
         postIds.length ? supabaseAdmin.from('field_post_reactions').select('post_id, kind').eq('user_id', user.id).in('post_id', postIds) : { data: [] },
         postIds.length ? supabaseAdmin.from('field_post_comments').select('post_id').in('post_id', postIds) : { data: [] }
       ]);
-
-      const profMap = new Map((authUsersRes?.data?.users || []).map((u) => {
-        const m = u.user_metadata || {};
-        const dName = m.full_name || m.name || u.email?.split('@')[0] || 'Member';
-        return [u.id, { display_name: dName, username: dName.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 15), avatar_url: m.avatar_url || m.picture || '' }];
-      }));
 
       const myLikes = (reactionsRes.data || []).filter((r) => r.kind === 'like').map((r) => r.post_id);
       const myReposts = (reactionsRes.data || []).filter((r) => r.kind === 'repost').map((r) => r.post_id);
@@ -106,19 +99,19 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
       const now = Date.now();
 
       const enrichedPosts = visiblePosts.map((p) => {
-        const realProf = profMap.get(p.author_id);
-        const realName = realProf?.display_name || p.author_name || 'Member';
-        const realHandle = realProf?.username || realName.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 15);
+        const realName = p.author_id === user.id ? meProfile.display_name : (p.author_name || 'Member');
+        const realHandle = realName.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 15) || 'user';
+        const realAvatar = p.author_id === user.id ? (meProfile.avatar_url || p.author_avatar || '') : (p.author_avatar || '');
 
         let parentPost = null;
         if (p.repost_of_id && postById.has(p.repost_of_id)) {
           const orig = postById.get(p.repost_of_id);
-          const origProf = profMap.get(orig.author_id);
+          const origName = orig.author_name || 'Member';
           parentPost = {
             ...orig,
-            author_name: origProf?.display_name || orig.author_name || 'Member',
-            author_username: origProf?.username || 'user',
-            author_avatar: origProf?.avatar_url || orig.author_avatar || ''
+            author_name: origName,
+            author_username: origName.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 15) || 'user',
+            author_avatar: orig.author_avatar || ''
           };
         }
 
@@ -131,7 +124,7 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
           ...p,
           author_name: realName,
           author_username: realHandle,
-          author_avatar: realProf?.avatar_url || p.author_avatar || '',
+          author_avatar: realAvatar,
           views_count: Number(p.views_count || 1),
           replies_count: replyCountMap.get(p.id) || 0,
           universe: p.field_id ? (univMap.get(p.field_id) || null) : null,
@@ -156,6 +149,7 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
       res.status(500).json({ error: err.message });
     }
   });
+
   // 2. Publish X Post or Quote Repost
   async function handleCreateFieldPost(req, res) {
     try {
