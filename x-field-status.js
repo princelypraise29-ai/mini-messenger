@@ -58,6 +58,9 @@ window.addEventListener("DOMContentLoaded", () => {
     body.xf-status-active #sidebar .ios-nav,
     body.xf-status-active #sidebar #segments-bar { display: none !important; }
     #tab-panel-status { padding: 0 0 115px !important; min-height: 100dvh; transition: background 0.35s ease; }
+    #tab-panel-status > :not(.xf-updates-head):not(.xf-status-wrap):not(.xf-x-tabs):not(#xf-feed-list) {
+      display: none !important;
+    }
 
     .xf-glass-btn {
       padding: 6px 13px; border-radius: 999px;
@@ -255,10 +258,11 @@ window.addEventListener("DOMContentLoaded", () => {
     const isStatus = tab === "status";
     document.body.classList.toggle("xf-status-active", isStatus);
 
-        if (isStatus) {
-      renderStatusAndXField();
+           if (isStatus) {
+      requestAnimationFrame(() => renderStatusAndXField());
       loadStatusAndXField();
     }
+
 
     else if (tab === "universe") {
       const uPanel = $("tab-panel-universe");
@@ -475,6 +479,28 @@ window.addEventListener("DOMContentLoaded", () => {
     else renderPostsInX(feedBox, joinedUnivIds);
   }
 
+   function parseVideoEmbedHtml(url, aspect = "16/9", maxH = "380px") {
+    if (!url) return "";
+    const yt = url.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{6,})/);
+    if (yt) {
+      const isShort = url.includes("/shorts/");
+      return `<div style="width:100%;max-height:${maxH};aspect-ratio:${isShort ? "9/16" : aspect};border-radius:16px;overflow:hidden;background:#000;"><iframe src="https://youtube.com{yt[1]}?playsinline=1" allowfullscreen allow="autoplay; encrypted-media" style="width:100%;height:100%;border:0;"></iframe></div>`;
+    }
+    const tt = url.match(/tiktok\.com\/.*\/video\/(\d+)/);
+    if (tt) {
+      return `<div style="width:100%;max-height:430px;aspect-ratio:9/16;border-radius:16px;overflow:hidden;background:#000;"><iframe src="https://tiktok.com{tt[1]}" allowfullscreen style="width:100%;height:100%;border:0;"></iframe></div>`;
+    }
+    const ig = url.match(/instagram\.com\/(?:p|reel|tv)\/([\w-]+)/);
+    if (ig) {
+      return `<div style="width:100%;max-height:430px;aspect-ratio:9/16;border-radius:16px;overflow:hidden;background:#000;"><iframe src="https://instagram.com{ig[1]}/embed" allowfullscreen style="width:100%;height:100%;border:0;"></iframe></div>`;
+    }
+    if (/facebook\.com|fb\.watch/.test(url)) {
+      const fbSrc = `https://facebook.com{encodeURIComponent(url)}&show_text=false`;
+      return `<div style="width:100%;max-height:${maxH};aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#000;"><iframe src="${fbSrc}" allowfullscreen style="width:100%;height:100%;border:0;"></iframe></div>`;
+    }
+    return `<div style="width:100%;max-height:${maxH};aspect-ratio:${aspect};border-radius:16px;overflow:hidden;background:#000;"><video src="${url}" controls playsinline style="width:100%;height:100%;object-fit:cover;"></video></div>`;
+  }
+
   function renderXPostMedia(p) {
     if (Array.isArray(p.media_urls) && p.media_urls.length > 1) {
       return `<div class="xf-carousel">${p.media_urls.map(u => `<img src="${u}" alt="">`).join("")}</div>`;
@@ -482,17 +508,8 @@ window.addEventListener("DOMContentLoaded", () => {
     const url = (Array.isArray(p.media_urls) && p.media_urls[0]) || p.media_url;
     if (!url) return "";
 
-    if (p.media_type === "reel") {
-      return `<div style="width:100%;max-height:390px;aspect-ratio:9/16;border-radius:16px;overflow:hidden;background:#000;"><video src="${url}" controls playsinline loop style="width:100%;height:100%;object-fit:cover;"></video></div>`;
-    }
-    if (p.media_type === "video") {
-      const yt = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([\w-]+)/);
-      if (yt) {
-        const vidSrc = ["https://www.youtube", "com/embed/" + yt[1]].join(".");
-        return `<div style="width:100%;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#000;"><iframe src="${vidSrc}" allowfullscreen style="width:100%;height:100%;border:0;"></iframe></div>`;
-      }
-      return `<div style="width:100%;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#000;"><video src="${url}" controls playsinline style="width:100%;height:100%;object-fit:cover;"></video></div>`;
-    }
+    if (p.media_type === "reel") return parseVideoEmbedHtml(url, "9/16", "410px");
+    if (p.media_type === "video") return parseVideoEmbedHtml(url, "16/9", "360px");
     return `<img src="${url}" alt="" style="width:100%;max-height:360px;object-fit:cover;border-radius:16px;border:1px solid rgba(148,163,184,0.18);">`;
   }
   const ipCreator = document.createElement("div");
@@ -1337,7 +1354,16 @@ window.addEventListener("DOMContentLoaded", () => {
 
       $("xc-ic-gallery").onclick = () => $("xc-img-files").click();
       $("xc-ic-cam").onclick = () => openDeviceCameraModal((file, type) => uploadFieldFiles([file], type));
-      $("xc-ic-video").onclick = () => $("xc-vid-file").click();
+            $("xc-ic-video").onclick = () => {
+        const link = prompt("Paste a TikTok, YouTube, Instagram, or Facebook video link to embed in-app — OR leave blank and click OK to upload a video file from your device:");
+        if (link && link.trim().startsWith("http")) {
+          uploadedUrls = [link.trim()];
+          postType = "video";
+          drawXComp();
+        } else if (link !== null) {
+          $("xc-vid-file").click();
+        }
+      };
       $("xc-ic-voice").onclick = () => { postType = "reel"; $("xc-vid-file").click(); };
       $("xc-ic-live").onclick = () => { isLiveTag = !isLiveTag; drawXComp(); };
       $("xc-ic-portal").onclick = () => {
