@@ -1436,6 +1436,6 @@ const FALLBACK_AV = "data:image/svg+xml;utf8," + encodeURIComponent(
     if (sessionStorage.getItem("sm_active_tab") === "status") {
       document.querySelector('.glass-nav-btn[data-tab="status"]')?.click();
     }
-  }, 150);
+  }, 0);
 
 });
