@@ -288,7 +288,7 @@ window.addEventListener("DOMContentLoaded", () => {
     }
   }, 1000);
 
-  async function loadStatusAndXField() {
+    async function loadStatusAndXField() {
     const panel = $("tab-panel-status");
     if (!panel) return;
     applyFieldWallpaper(panel);
@@ -299,25 +299,27 @@ window.addEventListener("DOMContentLoaded", () => {
         window.api("/api/universe/discover").catch(() => ({ universes: [], myMemberships: [], publicPosts: [] })),
         window.api("/api/users/following/ids").catch(() => [])
       ]);
-     xfStatuses = Array.isArray(stList) ? stList : [];
-xfFeedData = uData;
-const mergedFol = [
-  ...(Array.isArray(uData.followingIds) ? uData.followingIds : []),
-  ...(Array.isArray(folIds) ? folIds : [])
-];
-xfFollowingIds = new Set(mergedFol);
-xfIsLoading = false;
-try {
-  localStorage.setItem("sm_xf_cache", JSON.stringify({
-    statuses: xfStatuses,
-    feedData: xfFeedData,
-    followingIds: [...xfFollowingIds]
-  }));
-} catch (_) {
-  xfIsLoading = false;
-  renderStatusAndXField();
-}
-
+      xfStatuses = Array.isArray(stList) ? stList : [];
+      xfFeedData = uData;
+      const mergedFol = [
+        ...(Array.isArray(uData.followingIds) ? uData.followingIds : []),
+        ...(Array.isArray(folIds) ? folIds : [])
+      ];
+      xfFollowingIds = new Set(mergedFol);
+      xfIsLoading = false;
+      try {
+        localStorage.setItem("sm_xf_cache", JSON.stringify({
+          statuses: xfStatuses,
+          feedData: xfFeedData,
+          followingIds: [...xfFollowingIds]
+        }));
+      } catch (_) {}
+      renderStatusAndXField();
+    } catch (_) {
+      xfIsLoading = false;
+      renderStatusAndXField();
+    }
+      
   }
 
   function applyFieldWallpaper(panel) {
