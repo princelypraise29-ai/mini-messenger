@@ -256,6 +256,7 @@ const FALLBACK_AV = "data:image/svg+xml;utf8," + encodeURIComponent(
     const btn = e.target.closest(".glass-nav-btn[data-tab]");
     if (!btn) return;
     const tab = btn.dataset.tab;
+    sessionStorage.setItem("sm_active_tab", tab);
     const isStatus = tab === "status";
     document.body.classList.toggle("xf-status-active", isStatus);
 
@@ -293,25 +294,30 @@ const FALLBACK_AV = "data:image/svg+xml;utf8," + encodeURIComponent(
     }
   }, 1000);
 
-    async function loadStatusAndXField() {
+     async function loadStatusAndXField(isRetry = false) {
     const panel = $("tab-panel-status");
     if (!panel) return;
     applyFieldWallpaper(panel);
 
     try {
-      const [stList, uData, folIds] = await Promise.all([
-        window.api("/api/statuses").catch(() => []),
-        window.api("/api/universe/discover").catch(() => ({ universes: [], myMemberships: [], publicPosts: [] })),
-        window.api("/api/users/following/ids").catch(() => [])
+      const [stList, uData] = await Promise.all([
+        window.api("/api/statuses").catch(() => null),
+        window.api("/api/universe/discover").catch(() => null)
       ]);
-      xfStatuses = Array.isArray(stList) ? stList : [];
+
+      // If auth token wasn't ready yet on refresh, keep cached feed visible and retry once
+      if (!uData || uData.error) {
+        if (!isRetry) setTimeout(() => loadStatusAndXField(true), 900);
+        xfIsLoading = false;
+        renderStatusAndXField();
+        return;
+      }
+
+      if (Array.isArray(stList)) xfStatuses = stList;
       xfFeedData = uData;
-      const mergedFol = [
-        ...(Array.isArray(uData.followingIds) ? uData.followingIds : []),
-        ...(Array.isArray(folIds) ? folIds : [])
-      ];
-      xfFollowingIds = new Set(mergedFol);
+      xfFollowingIds = new Set(Array.isArray(uData.followingIds) ? uData.followingIds : []);
       xfIsLoading = false;
+
       try {
         localStorage.setItem("sm_xf_cache", JSON.stringify({
           statuses: xfStatuses,
@@ -319,13 +325,14 @@ const FALLBACK_AV = "data:image/svg+xml;utf8," + encodeURIComponent(
           followingIds: [...xfFollowingIds]
         }));
       } catch (_) {}
+
       renderStatusAndXField();
     } catch (_) {
       xfIsLoading = false;
       renderStatusAndXField();
     }
-      
   }
+
 
   function applyFieldWallpaper(panel) {
     const wp = FIELD_WALLPAPERS[xfWallpaperKey] || FIELD_WALLPAPERS.teal_serenity;
@@ -1418,13 +1425,17 @@ const FALLBACK_AV = "data:image/svg+xml;utf8," + encodeURIComponent(
 
   fabBtn.onclick = () => openXPostComposer();
     // Pre-render & guard #tab-panel-status so the old Super Status screen never flashes
-  setTimeout(() => {
+    setTimeout(() => {
     const p = $("tab-panel-status");
-    if (!p) return;
-    renderStatusAndXField();
-    new MutationObserver(() => {
-      if (p.querySelector("#ss-hero-create, #ss-cards-grid")) renderStatusAndXField();
-    }).observe(p, { childList: true });
+    if (p) {
+      renderStatusAndXField();
+      new MutationObserver(() => {
+        if (p.querySelector("#ss-hero-create, #ss-cards-grid")) renderStatusAndXField();
+      }).observe(p, { childList: true });
+    }
+    if (sessionStorage.getItem("sm_active_tab") === "status") {
+      document.querySelector('.glass-nav-btn[data-tab="status"]')?.click();
+    }
   }, 150);
 
 });
