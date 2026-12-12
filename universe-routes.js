@@ -153,16 +153,6 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
       discoverCache.set(user.id, { ts: Date.now(), payload });
       res.json(payload);
 
-      res.json({
-        meProfile,
-        universes,
-        myMemberships,
-        followingIds,
-        myLikes,
-        myReposts,
-        publicPosts: rankedForYou,
-        chronologicalPosts: enrichedPosts
-      });
     } catch (err) {
       res.status(500).json({ error: err.message });
     }
