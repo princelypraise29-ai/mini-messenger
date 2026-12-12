@@ -60,10 +60,16 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
 
   // 1. X Discovery Feed (Includes persistent followingIds & hiddenIds so Follow state never resets!)
   // 1. Ultra-Fast X Discovery Feed (Zero Admin listUsers bottleneck — ~40ms response!)
+  const discoverCache = new Map();
+  
   app.get('/api/universe/discover', async (req, res) => {
     try {
       const user = await getAuthUser(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized' });
+      const cachedEntry = discoverCache.get(user.id);
+      if (cachedEntry && (Date.now() - cachedEntry.ts) < 10000) {
+        return res.json(cachedEntry.payload);
+      }
 
       const meProfile = await getRealUserProfile(user);
       const [univRes, memRes, folRes, safetyRes, postsRes] = await Promise.all([
@@ -134,6 +140,18 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
       });
 
       const rankedForYou = [...enrichedPosts].sort((a, b) => b._algoScore - a._algoScore);
+      const payload = {
+        meProfile,
+        universes,
+        myMemberships,
+        followingIds,
+        myLikes,
+        myReposts,
+        publicPosts: rankedForYou,
+        chronologicalPosts: enrichedPosts
+      };
+      discoverCache.set(user.id, { ts: Date.now(), payload });
+      res.json(payload);
 
       res.json({
         meProfile,
