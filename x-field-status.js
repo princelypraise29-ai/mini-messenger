@@ -6,14 +6,15 @@ window.addEventListener("DOMContentLoaded", () => {
     if (el.textContent.trim().toLowerCase() === "status") el.textContent = "Updates";
   });
 
-  const SVG_NS = "http://w3.org";
-  const TG_PATTERN = "data:image/svg+xml;utf8," + encodeURIComponent(
-    `<svg xmlns="${SVG_NS}" width="120" height="120" viewBox="0 0 120 120" fill="none" stroke="rgba(255,255,255,0.045)" stroke-width="1.2"><circle cx="24" cy="24" r="10"/><path d="M78 18l10 18H68z"/><rect x="18" y="76" width="16" height="16" rx="4"/><path d="M76 84c6-8 16-8 22 0"/><circle cx="60" cy="56" r="4"/></svg>`
-  );
+ const SVG_NS = "http://w3.org";
+const TG_PATTERN = "data:image/svg+xml;utf8," + encodeURIComponent(
+  `<svg xmlns="${SVG_NS}" width="120" height="120" viewBox="0 0 120 120" fill="none" stroke="rgba(255,255,255,0.045)" stroke-width="1.2"><circle cx="24" cy="24" r="10"/><path d="M78 18l10 18H68z"/><rect x="18" y="76" width="16" height="16" rx="4"/><path d="M76 84c6-8 16-8 22 0"/><circle cx="60" cy="56" r="4"/></svg>`
+);
 
-    const FALLBACK_AV = "data:image/svg+xml;utf8," + encodeURIComponent(
-    '<svg xmlns="http://w3.org" viewBox="0 0 80 80"><rect width="80" height="80" rx="40" fill="#1e293b"/><circle cx="40" cy="31" r="14" fill="#cbd5e1"/><path d="M16 70c4-14 44-14 48 0" fill="#cbd5e1"/></svg>'
-  );
+const FALLBACK_AV = "data:image/svg+xml;utf8," + encodeURIComponent(
+  `<svg xmlns="${SVG_NS}" viewBox="0 0 80 80"><rect width="80" height="80" rx="40" fill="#1e293b"/><circle cx="40" cy="31" r="14" fill="#cbd5e1"/><path d="M16 70c4-14 44-14 48 0" fill="#cbd5e1"/></svg>`
+);
+
 
   const FIELD_WALLPAPERS = {
     teal_serenity: {
