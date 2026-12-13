@@ -1,0 +1,93 @@
+(() => {
+  const STORAGE_KEY = "sm_dev_active_uid";
+  let activeUid = localStorage.getItem(STORAGE_KEY) || "";
+  let accountsList = [];
+
+  // 1. Automatically attach x-dev-account header to every API/fetch call
+  const origFetch = window.fetch.bind(window);
+  window.fetch = (input, init = {}) => {
+    const url = typeof input === "string" ? input : (input?.url || "");
+    if (url.startsWith("/api/") && activeUid) {
+      const headers = new Headers(init.headers || {});
+      if (!headers.has("x-dev-account")) headers.set("x-dev-account", activeUid);
+      init = { ...init, headers };
+    }
+    return origFetch(input, init);
+  };
+
+  // 2. Bypass Login Screen Immediately (Zero Sign-In Mode)
+  function hideAuthScreen() {
+    ["auth-screen", "login-screen", "auth-modal", "auth-overlay"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.setProperty("display", "none", "important");
+    });
+    const appShell = document.getElementById("app-shell") || document.getElementById("main-app");
+    if (appShell) appShell.style.removeProperty("display");
+  }
+
+  // 3. Floating 1-Tap Account Switcher Pill
+  const bar = document.createElement("div");
+  bar.style.cssText = "position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:4200;display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:rgba(10,20,28,0.92);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,0.18);color:#f1f5f9;font-size:11.5px;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,0.4);";
+
+  function renderBar() {
+    const current = accountsList.find(a => a.id === activeUid) || accountsList[0];
+    if (current && !activeUid) {
+      activeUid = current.id;
+      localStorage.setItem(STORAGE_KEY, activeUid);
+    }
+
+    bar.innerHTML = `
+      <span style="opacity:0.75;">👤</span>
+      <select id="sm-dev-select" style="background:transparent;border:0;color:#fff;font-size:11.5px;font-weight:750;outline:none;max-width:155px;cursor:pointer;">
+        ${accountsList.map(a => `<option value="${a.id}" style="background:#0d171f;color:#fff;" ${a.id === activeUid ? "selected" : ""}>${a.display_name}</option>`).join("")}
+      </select>
+      <button type="button" id="sm-dev-new" style="border:0;background:rgba(255,255,255,0.14);color:#fff;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:800;cursor:pointer;" title="Create Test Account">+ Acc</button>
+    `;
+
+    const sel = document.getElementById("sm-dev-select");
+    if (sel) {
+      sel.onchange = () => {
+        activeUid = sel.value;
+        localStorage.setItem(STORAGE_KEY, activeUid);
+        localStorage.removeItem("sm_xf_cache");
+        window.location.reload();
+      };
+    }
+
+    const addBtn = document.getElementById("sm-dev-new");
+    if (addBtn) {
+      addBtn.onclick = async () => {
+        const name = prompt("Enter name for new test account (e.g., Alex Creator):");
+        if (!name || !name.trim()) return;
+        const res = await origFetch("/api/dev/accounts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: name.trim() })
+        });
+        const created = await res.json();
+        if (created?.id) {
+          activeUid = created.id;
+          localStorage.setItem(STORAGE_KEY, activeUid);
+          localStorage.removeItem("sm_xf_cache");
+          window.location.reload();
+        }
+      };
+    }
+  }
+
+  async function initDevAccounts() {
+    hideAuthScreen();
+    document.body.appendChild(bar);
+    try {
+      const res = await origFetch("/api/dev/accounts");
+      accountsList = await res.json();
+      renderBar();
+    } catch (_) {}
+  }
+
+  window.addEventListener("DOMContentLoaded", () => {
+    initDevAccounts();
+    setTimeout(hideAuthScreen, 200);
+    setTimeout(hideAuthScreen, 800);
+  });
+})();
