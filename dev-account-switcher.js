@@ -14,26 +14,31 @@
     return origFetch(input, init);
   };
 
-  async function silentSignInAs(uid) {
+  async function activateRealSession(uid) {
     try {
+      const cfgRes = await origFetch("/api/config");
+      const cfg = await cfgRes.json();
+      const projectRef = (cfg.supabaseUrl || "").replace(/^https?:\/\//, "").split(".")[0];
+      const sbKey = `sb-${projectRef}-auth-token`;
+
+      // Check if localStorage already has an active session for this exact uid
+      try {
+        const existing = JSON.parse(localStorage.getItem(sbKey) || "null");
+        if (existing?.user?.id === uid && existing?.access_token) return false;
+      } catch (_) {}
+
       const swRes = await origFetch("/api/dev/accounts/switch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ userId: uid })
       });
       const sw = await swRes.json();
-      if (!sw?.email) return;
-
-      // Sign in via Supabase client if available on window so boot() unlocks the main app immediately
-      const sbClient = window.sb || window.supabaseClient || window._supabase;
-      if (sbClient?.auth?.signInWithPassword) {
-        const { data } = await sbClient.auth.getSession();
-        if (data?.session?.user?.id !== uid) {
-          await sbClient.auth.signInWithPassword({ email: sw.email, password: "DevPassword123!" });
-          window.location.reload();
-        }
+      if (sw?.session && projectRef) {
+        localStorage.setItem(sbKey, JSON.stringify(sw.session));
+        return true; // session injected -> reload once so boot() enters app
       }
     } catch (_) {}
+    return false;
   }
 
   const bar = document.createElement("div");
@@ -60,7 +65,7 @@
         activeUid = sel.value;
         localStorage.setItem(STORAGE_KEY, activeUid);
         localStorage.removeItem("sm_xf_cache");
-        await silentSignInAs(activeUid);
+        await activateRealSession(activeUid);
         window.location.reload();
       };
     }
@@ -80,7 +85,7 @@
           activeUid = created.id;
           localStorage.setItem(STORAGE_KEY, activeUid);
           localStorage.removeItem("sm_xf_cache");
-          await silentSignInAs(activeUid);
+          await activateRealSession(activeUid);
           window.location.reload();
         }
       };
@@ -93,7 +98,10 @@
       const res = await origFetch("/api/dev/accounts");
       accountsList = await res.json();
       renderBar();
-      if (activeUid) await silentSignInAs(activeUid);
+      if (activeUid) {
+        const reloadedNeeded = await activateRealSession(activeUid);
+        if (reloadedNeeded) window.location.reload();
+      }
     } catch (_) {}
   });
 })();
