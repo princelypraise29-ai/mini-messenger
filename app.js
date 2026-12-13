@@ -35,7 +35,6 @@ app.get('/api/config', (req, res) => {
     supabaseUrl: process.env.SUPABASE_URL,
     supabaseAnonKey: process.env.SUPABASE_ANON_KEY,
     googleClientId: process.env.GOOGLE_CLIENT_ID || ''
-  });
 });
 
 app.get('/gdrive-vault.js', (req, res) => {
