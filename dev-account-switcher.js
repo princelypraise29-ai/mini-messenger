@@ -3,6 +3,18 @@
   let activeUid = localStorage.getItem(STORAGE_KEY) || "";
   let accountsList = [];
 
+  // 1. Immediately hide any login/auth overlay via CSS so Desktop & Mobile never get stuck on login
+  const hideStyle = document.createElement("style");
+  hideStyle.textContent = `
+    #auth-screen, #login-screen, #auth-modal, #auth-overlay, .auth-screen, .login-container {
+      display: none !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+    }
+  `;
+  (document.head || document.documentElement).appendChild(hideStyle);
+
+  // 2. Attach x-dev-account header automatically to every /api/ request
   const origFetch = window.fetch.bind(window);
   window.fetch = (input, init = {}) => {
     const url = typeof input === "string" ? input : (input?.url || "");
@@ -14,14 +26,13 @@
     return origFetch(input, init);
   };
 
-  async function activateRealSession(uid) {
+  async function ensureActiveSession(uid) {
     try {
       const cfgRes = await origFetch("/api/config");
       const cfg = await cfgRes.json();
       const projectRef = (cfg.supabaseUrl || "").replace(/^https?:\/\//, "").split(".")[0];
       const sbKey = `sb-${projectRef}-auth-token`;
 
-      // Check if localStorage already has an active session for this exact uid
       try {
         const existing = JSON.parse(localStorage.getItem(sbKey) || "null");
         if (existing?.user?.id === uid && existing?.access_token) return false;
@@ -35,22 +46,17 @@
       const sw = await swRes.json();
       if (sw?.session && projectRef) {
         localStorage.setItem(sbKey, JSON.stringify(sw.session));
-        return true; // session injected -> reload once so boot() enters app
+        return true;
       }
     } catch (_) {}
     return false;
   }
 
+  // 3. Floating 1-Tap Account Switcher Pill
   const bar = document.createElement("div");
   bar.style.cssText = "position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:4200;display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:rgba(10,20,28,0.92);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,0.18);color:#f1f5f9;font-size:11.5px;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,0.4);";
 
   function renderBar() {
-    const current = accountsList.find(a => a.id === activeUid) || accountsList[0];
-    if (current && !activeUid) {
-      activeUid = current.id;
-      localStorage.setItem(STORAGE_KEY, activeUid);
-    }
-
     bar.innerHTML = `
       <span style="opacity:0.75;">👤</span>
       <select id="sm-dev-select" style="background:transparent;border:0;color:#fff;font-size:11.5px;font-weight:750;outline:none;max-width:155px;cursor:pointer;">
@@ -65,7 +71,7 @@
         activeUid = sel.value;
         localStorage.setItem(STORAGE_KEY, activeUid);
         localStorage.removeItem("sm_xf_cache");
-        await activateRealSession(activeUid);
+        await ensureActiveSession(activeUid);
         window.location.reload();
       };
     }
@@ -73,7 +79,7 @@
     const addBtn = document.getElementById("sm-dev-new");
     if (addBtn) {
       addBtn.onclick = async () => {
-        const name = prompt("Enter name for new test account (e.g., Alex Creator):");
+        const name = prompt("Enter name for new test account:");
         if (!name || !name.trim()) return;
         const res = await origFetch("/api/dev/accounts", {
           method: "POST",
@@ -85,15 +91,15 @@
           activeUid = created.id;
           localStorage.setItem(STORAGE_KEY, activeUid);
           localStorage.removeItem("sm_xf_cache");
-          await activateRealSession(activeUid);
+          await ensureActiveSession(activeUid);
           window.location.reload();
         }
       };
     }
   }
 
-    window.addEventListener("DOMContentLoaded", async () => {
-    document.body.appendChild(bar);
+  async function bootSwitcher() {
+    if (!document.body.contains(bar)) document.body.appendChild(bar);
     try {
       const res = await origFetch("/api/dev/accounts");
       accountsList = await res.json();
@@ -103,8 +109,27 @@
       }
       renderBar();
       if (activeUid) {
-        const reloadedNeeded = await activateRealSession(activeUid);
-        if (reloadedNeeded) window.location.reload();
+        const injected = await ensureActiveSession(activeUid);
+        if (injected && !sessionStorage.getItem("sm_dev_reloaded")) {
+          sessionStorage.setItem("sm_dev_reloaded", "1");
+          window.location.reload();
+          return;
+        }
+        sessionStorage.removeItem("sm_dev_reloaded");
       }
+      // Hide any standalone login card containing "Continue with Google"
+      document.querySelectorAll("button").forEach(btn => {
+        if (/continue with google/i.test(btn.textContent || "")) {
+          const card = btn.closest("div[style*='fixed'], section, #auth-screen, .auth-card") || btn.parentElement?.parentElement;
+          if (card && card.id !== "app-shell") card.style.setProperty("display", "none", "important");
+        }
+      });
     } catch (_) {}
-  });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bootSwitcher);
+  } else {
+    bootSwitcher();
+  }
+})();
