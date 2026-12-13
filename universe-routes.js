@@ -49,6 +49,20 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
       res.status(500).json({ error: err.message });
     }
   });
+  app.post('/api/dev/accounts/switch', async (req, res) => {
+    try {
+      const { userId } = req.body;
+      if (!userId) return res.status(400).json({ error: 'userId required' });
+      const { data, error } = await supabaseAdmin.auth.admin.updateUserById(userId, {
+        password: 'DevPassword123!',
+        email_confirm: true
+      });
+      if (error) return res.status(500).json({ error: error.message });
+      res.json({ ok: true, email: data.user.email, id: data.user.id });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
 
   // Cloudinary Direct Video & Image Uploader
   app.post('/api/field-upload', fieldUpload.single('file'), async (req, res) => {
