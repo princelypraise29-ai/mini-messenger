@@ -53,6 +53,9 @@ app.get('/user-wall-profile.js', (req, res) => {
 app.get('/x-grade-ui.js', (req, res) => {
   res.sendFile(__dirname + '/x-grade-ui.js');
 });
+app.get('/x-thread-composer.js', (req, res) => {
+  res.sendFile(__dirname + '/x-thread-composer.js');
+});
 
 app.get('/dev-account-switcher.js', (req, res) => {
   res.sendFile(__dirname + '/dev-account-switcher.js');
