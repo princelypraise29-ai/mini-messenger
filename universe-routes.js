@@ -573,18 +573,17 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
       if (!user) return res.status(401).json({ error: 'Unauthorized' });
       const { ownerId, message, statusPreview } = req.body;
       if (!ownerId || !message?.trim()) return res.status(400).json({ error: 'Message required' });
+
       const convoId = [user.id, ownerId].sort().join('_');
       const fullText = `↪️ Replied to your status${statusPreview ? ` ("${statusPreview.slice(0, 40)}")` : ''}: ${message.trim()}`;
-      const { data: msg, error } = await supabaseAdmin.from('messages').insert([{ convo_id: convoId, sender_id: user.id, receiver_id: ownerId, content: fullText, msg_type: 'text' }]).select().single();
+
+      const { data: msg, error } = await supabaseAdmin
+        .from('messages')
+        .insert([{ convo_id: convoId, sender_id: user.id, receiver_id: ownerId, content: fullText, msg_type: 'text' }])
+        .select()
+        .single();
+
       if (error) return res.status(500).json({ error: error.message });
-      io.emit(`msg:${convoId}`, msg);
-      io.emit(`notify:${ownerId}`, msg);
-      res.json({ ok: true, msg });
-    } catch (err) {
-      res.status(500).json({ error: err.message });
-    }
-  });
-};
       io.emit(`msg:${convoId}`, msg);
       io.emit(`notify:${ownerId}`, msg);
       res.json({ ok: true, msg });
