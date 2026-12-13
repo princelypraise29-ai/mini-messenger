@@ -3,7 +3,6 @@
   let activeUid = localStorage.getItem(STORAGE_KEY) || "";
   let accountsList = [];
 
-  // 1. Automatically attach x-dev-account header to every API/fetch call
   const origFetch = window.fetch.bind(window);
   window.fetch = (input, init = {}) => {
     const url = typeof input === "string" ? input : (input?.url || "");
@@ -15,17 +14,28 @@
     return origFetch(input, init);
   };
 
-  // 2. Bypass Login Screen Immediately (Zero Sign-In Mode)
-  function hideAuthScreen() {
-    ["auth-screen", "login-screen", "auth-modal", "auth-overlay"].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.style.setProperty("display", "none", "important");
-    });
-    const appShell = document.getElementById("app-shell") || document.getElementById("main-app");
-    if (appShell) appShell.style.removeProperty("display");
+  async function silentSignInAs(uid) {
+    try {
+      const swRes = await origFetch("/api/dev/accounts/switch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: uid })
+      });
+      const sw = await swRes.json();
+      if (!sw?.email) return;
+
+      // Sign in via Supabase client if available on window so boot() unlocks the main app immediately
+      const sbClient = window.sb || window.supabaseClient || window._supabase;
+      if (sbClient?.auth?.signInWithPassword) {
+        const { data } = await sbClient.auth.getSession();
+        if (data?.session?.user?.id !== uid) {
+          await sbClient.auth.signInWithPassword({ email: sw.email, password: "DevPassword123!" });
+          window.location.reload();
+        }
+      }
+    } catch (_) {}
   }
 
-  // 3. Floating 1-Tap Account Switcher Pill
   const bar = document.createElement("div");
   bar.style.cssText = "position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:4200;display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:rgba(10,20,28,0.92);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,0.18);color:#f1f5f9;font-size:11.5px;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,0.4);";
 
@@ -46,10 +56,11 @@
 
     const sel = document.getElementById("sm-dev-select");
     if (sel) {
-      sel.onchange = () => {
+      sel.onchange = async () => {
         activeUid = sel.value;
         localStorage.setItem(STORAGE_KEY, activeUid);
         localStorage.removeItem("sm_xf_cache");
+        await silentSignInAs(activeUid);
         window.location.reload();
       };
     }
@@ -69,25 +80,20 @@
           activeUid = created.id;
           localStorage.setItem(STORAGE_KEY, activeUid);
           localStorage.removeItem("sm_xf_cache");
+          await silentSignInAs(activeUid);
           window.location.reload();
         }
       };
     }
   }
 
-  async function initDevAccounts() {
-    hideAuthScreen();
+  window.addEventListener("DOMContentLoaded", async () => {
     document.body.appendChild(bar);
     try {
       const res = await origFetch("/api/dev/accounts");
       accountsList = await res.json();
       renderBar();
+      if (activeUid) await silentSignInAs(activeUid);
     } catch (_) {}
-  }
-
-  window.addEventListener("DOMContentLoaded", () => {
-    initDevAccounts();
-    setTimeout(hideAuthScreen, 200);
-    setTimeout(hideAuthScreen, 800);
   });
 })();
