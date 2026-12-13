@@ -56,6 +56,9 @@ app.get('/x-grade-ui.js', (req, res) => {
 app.get('/x-thread-composer.js', (req, res) => {
   res.sendFile(__dirname + '/x-thread-composer.js');
 });
+app.get('/x-explore-notify.js', (req, res) => {
+  res.sendFile(__dirname + '/x-explore-notify.js');
+});
 
 app.get('/dev-account-switcher.js', (req, res) => {
   res.sendFile(__dirname + '/dev-account-switcher.js');
