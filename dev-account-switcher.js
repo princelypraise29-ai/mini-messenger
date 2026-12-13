@@ -92,11 +92,15 @@
     }
   }
 
-  window.addEventListener("DOMContentLoaded", async () => {
+    window.addEventListener("DOMContentLoaded", async () => {
     document.body.appendChild(bar);
     try {
       const res = await origFetch("/api/dev/accounts");
       accountsList = await res.json();
+      if (!activeUid && Array.isArray(accountsList) && accountsList.length > 0) {
+        activeUid = accountsList[0].id;
+        localStorage.setItem(STORAGE_KEY, activeUid);
+      }
       renderBar();
       if (activeUid) {
         const reloadedNeeded = await activateRealSession(activeUid);
@@ -104,4 +108,3 @@
       }
     } catch (_) {}
   });
-})();
