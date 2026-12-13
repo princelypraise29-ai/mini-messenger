@@ -1,6 +1,46 @@
 const multer = require('multer');
 const fieldUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 80 * 1024 * 1024 } });
 
+  const cloudinary = require('cloudinary').v2;
+
+  // Dev Multi-Account Switcher Endpoints (List & Create Real Test Accounts without Login)
+  app.get('/api/dev/accounts', async (req, res) => {
+    try {
+      const { data } = await supabaseAdmin.auth.admin.listUsers({ perPage: 50 });
+      const accounts = (data?.users || []).map((u) => {
+        const m = u.user_metadata || {};
+        const name = m.full_name || m.name || u.email?.split('@')[0] || 'Member';
+        return {
+          id: u.id,
+          display_name: name,
+          email: u.email || '',
+          avatar_url: m.avatar_url || m.picture || ''
+        };
+      });
+      res.json(accounts);
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/dev/accounts', async (req, res) => {
+    try {
+      const { name } = req.body;
+      const cleanName = (name || 'Test User').trim();
+      const slug = cleanName.toLowerCase().replace(/[^a-z0-9]/g, '') + Math.floor(100 + Math.random() * 900);
+      const { data, error } = await supabaseAdmin.auth.admin.createUser({
+        email: `${slug}@supermessenger.test`,
+        password: 'DevPassword123!',
+        email_confirm: true,
+        user_metadata: { full_name: cleanName, name: cleanName }
+      });
+      if (error) return res.status(500).json({ error: error.message });
+      res.json({ id: data.user.id, display_name: cleanName, email: data.user.email, avatar_url: '' });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
 module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser, io) {
   app.get('/fields-universe.js', (req, res) => {
     res.sendFile(__dirname + '/fields-universe.js');
@@ -29,34 +69,26 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
   }
 
   // Dedicated Instant Video & Image Uploader (Auto-creates bucket + 80MB video limit)
-  app.post('/api/field-upload', fieldUpload.single('file'), async (req, res) => {
+    app.post('/api/field-upload', fieldUpload.single('file'), async (req, res) => {
     try {
       const user = await getAuthUser(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized' });
       if (!req.file) return res.status(400).json({ error: 'No file received' });
 
-      await ensureMediaBucket();
-      const ext = (req.file.originalname.split('.').pop() || 'mp4').toLowerCase();
-      const path = `field/${user.id}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+      const uploaded = await new Promise((resolve, reject) => {
+        const stream = cloudinary.uploader.upload_stream(
+          { folder: 'super-messenger', resource_type: 'auto' },
+          (err, result) => (err ? reject(err) : resolve(result))
+        );
+        stream.end(req.file.buffer);
+      });
 
-      const { error: upErr } = await supabaseAdmin.storage
-        .from('media')
-        .upload(path, req.file.buffer, { contentType: req.file.mimetype, upsert: true });
-
-      if (!upErr) {
-        const { data: pub } = supabaseAdmin.storage.from('media').getPublicUrl(path);
-        return res.json({ url: pub.publicUrl });
-      }
-
-      if (req.file.size <= 4 * 1024 * 1024) {
-        const b64 = `data:${req.file.mimetype};base64,${req.file.buffer.toString('base64')}`;
-        return res.json({ url: b64 });
-      }
-      res.status(500).json({ error: upErr.message });
+      res.json({ url: uploaded.secure_url });
     } catch (err) {
       res.status(500).json({ error: err.message });
     }
   });
+
 
   // 1. X Discovery Feed (Includes persistent followingIds & hiddenIds so Follow state never resets!)
   // 1. Ultra-Fast X Discovery Feed (Zero Admin listUsers bottleneck — ~40ms response!)
