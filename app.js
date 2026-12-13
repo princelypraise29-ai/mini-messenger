@@ -50,6 +50,10 @@ app.get('/x-field-status.js', (req, res) => {
 app.get('/user-wall-profile.js', (req, res) => {
   res.sendFile(__dirname + '/user-wall-profile.js');
 });
+app.get('/x-grade-ui.js', (req, res) => {
+  res.sendFile(__dirname + '/x-grade-ui.js');
+});
+
 app.get('/dev-account-switcher.js', (req, res) => {
   res.sendFile(__dirname + '/dev-account-switcher.js');
 });
