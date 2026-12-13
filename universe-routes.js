@@ -49,20 +49,31 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
       res.status(500).json({ error: err.message });
     }
   });
-  app.post('/api/dev/accounts/switch', async (req, res) => {
+    app.post('/api/dev/accounts/switch', async (req, res) => {
     try {
       const { userId } = req.body;
       if (!userId) return res.status(400).json({ error: 'userId required' });
-      const { data, error } = await supabaseAdmin.auth.admin.updateUserById(userId, {
+      const { data: updated, error } = await supabaseAdmin.auth.admin.updateUserById(userId, {
         password: 'DevPassword123!',
         email_confirm: true
       });
       if (error) return res.status(500).json({ error: error.message });
-      res.json({ ok: true, email: data.user.email, id: data.user.id });
+
+      // Sign in server-side using anon client to return a real Supabase session object
+      const { createClient } = require('@supabase/supabase-js');
+      const anonClient = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY);
+      const { data: signData, error: signErr } = await anonClient.auth.signInWithPassword({
+        email: updated.user.email,
+        password: 'DevPassword123!'
+      });
+      if (signErr) return res.status(500).json({ error: signErr.message });
+
+      res.json({ ok: true, session: signData.session, user: signData.user });
     } catch (err) {
       res.status(500).json({ error: err.message });
     }
   });
+
 
   // Cloudinary Direct Video & Image Uploader
   app.post('/api/field-upload', fieldUpload.single('file'), async (req, res) => {
