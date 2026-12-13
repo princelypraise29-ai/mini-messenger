@@ -7,19 +7,25 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
     res.sendFile(__dirname + '/fields-universe.js');
   });
 
-  // Dev Multi-Account Switcher Endpoints (List & Create Real Test Accounts without Login)
+  async function getRealUserProfile(user) {
+    const meta = user.user_metadata || {};
+    const fallbackName = meta.full_name || meta.name || user.email?.split('@')[0] || 'Member';
+    return {
+      id: user.id,
+      display_name: fallbackName,
+      username: (meta.username || fallbackName).toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 15) || 'user',
+      avatar_url: meta.avatar_url || meta.picture || ''
+    };
+  }
+
+  // Dev Multi-Account Switcher (List & Create Real Test Accounts without Login)
   app.get('/api/dev/accounts', async (req, res) => {
     try {
       const { data } = await supabaseAdmin.auth.admin.listUsers({ perPage: 50 });
       const accounts = (data?.users || []).map((u) => {
         const m = u.user_metadata || {};
         const name = m.full_name || m.name || u.email?.split('@')[0] || 'Member';
-        return {
-          id: u.id,
-          display_name: name,
-          email: u.email || '',
-          avatar_url: m.avatar_url || m.picture || ''
-        };
+        return { id: u.id, display_name: name, email: u.email || '', avatar_url: m.avatar_url || m.picture || '' };
       });
       res.json(accounts);
     } catch (err) {
@@ -27,11 +33,9 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
     }
   });
 
-
   app.post('/api/dev/accounts', async (req, res) => {
     try {
-      const { name } = req.body;
-      const cleanName = (name || 'Test User').trim();
+      const cleanName = (req.body.name || 'Test User').trim();
       const slug = cleanName.toLowerCase().replace(/[^a-z0-9]/g, '') + Math.floor(100 + Math.random() * 900);
       const { data, error } = await supabaseAdmin.auth.admin.createUser({
         email: `${slug}@supermessenger.test`,
@@ -46,35 +50,8 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
     }
   });
 
-module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser, io) {
-  app.get('/fields-universe.js', (req, res) => {
-    res.sendFile(__dirname + '/fields-universe.js');
-  });
-
-  // Ensure Supabase Storage 'media' bucket exists & is public so video/photo uploads NEVER fail with "Bucket not found"
-  async function ensureMediaBucket() {
-    try {
-      const { data: buckets } = await supabaseAdmin.storage.listBuckets();
-      if (!buckets || !buckets.some((b) => b.name === 'media')) {
-        await supabaseAdmin.storage.createBucket('media', { public: true });
-      }
-    } catch (_) {}
-  }
-  ensureMediaBucket();
-
-  async function getRealUserProfile(user) {
-    const meta = user.user_metadata || {};
-    const fallbackName = meta.full_name || meta.name || user.email?.split('@')[0] || 'Member';
-    return {
-      id: user.id,
-      display_name: fallbackName,
-      username: (meta.username || fallbackName).toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 15) || 'user',
-      avatar_url: meta.avatar_url || meta.picture || ''
-    };
-  }
-
-  // Dedicated Instant Video & Image Uploader (Auto-creates bucket + 80MB video limit)
-    app.post('/api/field-upload', fieldUpload.single('file'), async (req, res) => {
+  // Cloudinary Direct Video & Image Uploader
+  app.post('/api/field-upload', fieldUpload.single('file'), async (req, res) => {
     try {
       const user = await getAuthUser(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized' });
@@ -94,15 +71,14 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
     }
   });
 
-
-  // 1. X Discovery Feed (Includes persistent followingIds & hiddenIds so Follow state never resets!)
-  // 1. Ultra-Fast X Discovery Feed (Zero Admin listUsers bottleneck — ~40ms response!)
   const discoverCache = new Map();
-  
+
+  // 1. Ultra-Fast X Discovery Feed
   app.get('/api/universe/discover', async (req, res) => {
     try {
       const user = await getAuthUser(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
       const cachedEntry = discoverCache.get(user.id);
       if (cachedEntry && (Date.now() - cachedEntry.ts) < 10000) {
         return res.json(cachedEntry.payload);
@@ -188,18 +164,17 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
         chronologicalPosts: enrichedPosts
       };
       discoverCache.set(user.id, { ts: Date.now(), payload });
-      res.json(payload);
-
+      return res.json(payload);
     } catch (err) {
-      res.status(500).json({ error: err.message });
+      if (!res.headersSent) res.status(500).json({ error: err.message });
     }
   });
-
   // 2. Publish X Post or Quote Repost
   async function handleCreateFieldPost(req, res) {
     try {
       const user = await getAuthUser(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized' });
+      discoverCache.clear();
 
       const meProf = await getRealUserProfile(user);
       const rawFieldId = req.params.fieldId || req.body.field_id || '';
@@ -257,6 +232,7 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
     try {
       const user = await getAuthUser(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized' });
+      discoverCache.clear();
       const meProf = await getRealUserProfile(user);
       const postId = req.params.postId;
       const action = req.body.action;
@@ -314,6 +290,7 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
     try {
       const user = await getAuthUser(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized' });
+      discoverCache.clear();
       const meProf = await getRealUserProfile(user);
       const { content } = req.body;
       if (!content?.trim()) return res.status(400).json({ error: 'Reply required' });
@@ -330,28 +307,21 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
     }
   });
 
-  // 5. Real-Time Persistent Follow / Unfollow (Verified DB write + live Socket broadcast)
+  // 5. Persistent Follow / Unfollow
   app.post('/api/users/:targetId/follow', async (req, res) => {
     try {
       const user = await getAuthUser(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized' });
+      discoverCache.clear();
       const targetId = req.params.targetId;
       if (!targetId || targetId === user.id) return res.status(400).json({ error: 'Cannot follow yourself' });
 
-      const { data: existing } = await supabaseAdmin
-        .from('user_follows')
-        .select('follower_id')
-        .eq('follower_id', user.id)
-        .eq('following_id', targetId)
-        .maybeSingle();
-
+      const { data: existing } = await supabaseAdmin.from('user_follows').select('follower_id').eq('follower_id', user.id).eq('following_id', targetId).maybeSingle();
       let following = false;
       if (existing) {
-        const { error: delErr } = await supabaseAdmin.from('user_follows').delete().eq('follower_id', user.id).eq('following_id', targetId);
-        if (delErr) return res.status(500).json({ error: delErr.message });
+        await supabaseAdmin.from('user_follows').delete().eq('follower_id', user.id).eq('following_id', targetId);
       } else {
-        const { error: insErr } = await supabaseAdmin.from('user_follows').insert([{ follower_id: user.id, following_id: targetId }]);
-        if (insErr) return res.status(500).json({ error: insErr.message });
+        await supabaseAdmin.from('user_follows').insert([{ follower_id: user.id, following_id: targetId }]);
         following = true;
       }
 
@@ -374,7 +344,7 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
     }
   });
 
-  // 6. Full User Wall, Hype, Privacy & Security Actions
+  // 6. Full User Wall, Hype & Safety Controls
   app.get('/api/users/:targetId/wall', async (req, res) => {
     try {
       const me = await getAuthUser(req);
@@ -463,6 +433,7 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
     try {
       const me = await getAuthUser(req);
       if (!me) return res.status(401).json({ error: 'Unauthorized' });
+      discoverCache.clear();
       const targetId = req.params.targetId;
       const { action, reason } = req.body;
 
@@ -490,11 +461,13 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
       res.status(500).json({ error: err.message });
     }
   });
+
   // 7. Universes & Statuses
   app.post('/api/fields', async (req, res) => {
     try {
       const user = await getAuthUser(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized' });
+      discoverCache.clear();
       const { name, category, tagline, accent_color, theme_preset, is_paid, price_label } = req.body;
       if (!name?.trim()) return res.status(400).json({ error: 'Universe name is required' });
       const { data: univ, error } = await supabaseAdmin.from('fields').insert([{ name: name.trim(), category: (category || 'General').trim(), tagline: (tagline || '').trim(), accent_color: accent_color || '#38bdf8', theme_preset: theme_preset || 'cyber_aqua', is_paid: Boolean(is_paid), price_label: is_paid ? (price_label || '$19/mo VIP') : 'Open VIP Access', creator_id: user.id, member_count: 1 }]).select().single();
@@ -510,6 +483,7 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
     try {
       const user = await getAuthUser(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized' });
+      discoverCache.clear();
       await supabaseAdmin.from('field_members').upsert([{ field_id: req.params.fieldId, user_id: user.id, role: 'citizen' }], { onConflict: 'field_id,user_id', ignoreDuplicates: true });
       const { count } = await supabaseAdmin.from('field_members').select('*', { count: 'exact', head: true }).eq('field_id', req.params.fieldId);
       await supabaseAdmin.from('fields').update({ member_count: count || 1 }).eq('id', req.params.fieldId);
@@ -567,6 +541,7 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
       res.status(500).json({ error: err.message });
     }
   });
+
   app.post('/api/statuses/:statusId/reply', async (req, res) => {
     try {
       const user = await getAuthUser(req);
@@ -592,4 +567,3 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
     }
   });
 };
-
