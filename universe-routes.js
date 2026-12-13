@@ -585,4 +585,12 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
     }
   });
 };
+      io.emit(`msg:${convoId}`, msg);
+      io.emit(`notify:${ownerId}`, msg);
+      res.json({ ok: true, msg });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+};
 
