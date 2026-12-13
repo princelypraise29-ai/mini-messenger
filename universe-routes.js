@@ -1,7 +1,11 @@
 const multer = require('multer');
+const cloudinary = require('cloudinary').v2;
 const fieldUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 80 * 1024 * 1024 } });
 
-  const cloudinary = require('cloudinary').v2;
+module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser, io) {
+  app.get('/fields-universe.js', (req, res) => {
+    res.sendFile(__dirname + '/fields-universe.js');
+  });
 
   // Dev Multi-Account Switcher Endpoints (List & Create Real Test Accounts without Login)
   app.get('/api/dev/accounts', async (req, res) => {
@@ -22,6 +26,7 @@ const fieldUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize
       res.status(500).json({ error: err.message });
     }
   });
+
 
   app.post('/api/dev/accounts', async (req, res) => {
     try {
