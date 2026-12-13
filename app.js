@@ -50,10 +50,12 @@ app.get('/x-field-status.js', (req, res) => {
 app.get('/user-wall-profile.js', (req, res) => {
   res.sendFile(__dirname + '/user-wall-profile.js');
 });
+app.get('/dev-account-switcher.js', (req, res) => {
+  res.sendFile(__dirname + '/dev-account-switcher.js');
+});
 app.get('/status-dock.js', (req, res) => {
   res.sendFile(__dirname + '/status-dock.js');
 });
-
 app.get('/', (req, res) => {
   res.sendFile(__dirname + '/index.html');
 });
@@ -527,6 +529,12 @@ app.post('/api/statuses/:id/view', async (req, res) => {
 });
 // === PHASE 1-3: GROUPS, ACADEMY MODE & MULTI-SECTION RBAC ===
 async function getAuthUser(req) {
+    const devUid = req.headers['x-dev-account'];
+  if (devUid && devUid !== 'none') {
+    const { data } = await supabaseAdmin.auth.admin.getUserById(devUid).catch(() => ({ data: { user: null } }));
+    if (data?.user) return data.user;
+  }
+
   const token = req.headers.authorization?.replace('Bearer ', '');
   if (!token) return null;
   const { data, error } = await supabaseAdmin.auth.getUser(token);
