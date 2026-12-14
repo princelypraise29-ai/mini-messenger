@@ -1,7 +1,171 @@
 window.addEventListener("DOMContentLoaded", () => {
   const $ = id => document.getElementById(id);
 
-  // 1. Direct Multipart Uploader (Preserves FormData boundary & sends dev account header)
+  // 1. Hide extra floating pills on feed & reposition Dev Account Switcher into Profile Chevron
+  const st = document.createElement("style");
+  st.textContent = `
+    #xlp-studio-modal ~ button,
+    #xt-thread-studio ~ button,
+    #xms-studio-modal ~ button {
+      display: none !important;
+    }
+    .xpod-card {
+      margin-top: 6px; padding: 14px 16px; border-radius: 18px;
+      background: linear-gradient(135deg, rgba(12, 26, 38, 0.94), rgba(19, 14, 38, 0.94));
+      border: 1px solid rgba(56, 189, 248, 0.32);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      display: flex; flex-direction: column; gap: 11px;
+    }
+    .xpod-top {
+      display: flex; align-items: center; gap: 12px;
+    }
+    .xpod-play {
+      width: 44px; height: 44px; border-radius: 50%; border: 0; flex-shrink: 0;
+      background: linear-gradient(135deg, #38bdf8, #818cf8);
+      color: #050b12; font-size: 16px; font-weight: 900;
+      display: grid; place-items: center; cursor: pointer;
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
+      transition: transform 0.15s ease;
+    }
+    .xpod-play:active { transform: scale(0.92); }
+    .xpod-wave {
+      flex: 1; height: 32px; display: flex; align-items: center; gap: 3px; cursor: pointer;
+    }
+    .xpod-bar {
+      flex: 1; border-radius: 999px; background: rgba(148, 163, 184, 0.28);
+      transition: background 0.15s, height 0.2s;
+    }
+    .xpod-bar.active {
+      background: linear-gradient(180deg, #38bdf8, #a855f7);
+    }
+    @keyframes xpodPulse {
+      0%, 100% { transform: scaleY(0.65); }
+      50% { transform: scaleY(1.15); }
+    }
+    .xpod-card.playing .xpod-bar.active {
+      animation: xpodPulse 0.7s ease-in-out infinite;
+    }
+    .xpod-speed {
+      padding: 4px 8px; border-radius: 999px;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: rgba(56, 189, 248, 0.12);
+      color: #38bdf8; font-size: 11px; font-weight: 800; cursor: pointer;
+    }
+  `;
+  document.head.appendChild(st);
+
+  // 2. Build Futuristic Podcast Audio Player HTML
+  const WAVE_HEIGHTS =;
+
+  function createFuturisticPodcastPlayer(audioUrl, title = "Voice & Audio Broadcast") {
+    const wrap = document.createElement("div");
+    wrap.className = "xpod-card";
+    wrap.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;font-size:10.5px;font-weight:800;letter-spacing:0.6px;color:#38bdf8;">
+        <span>🎙️ SUPER PODCAST · AUDIO STREAM</span>
+        <button type="button" class="xpod-speed">1.0x</button>
+      </div>
+      <div class="xpod-top">
+        <button type="button" class="xpod-play">▶</button>
+        <div class="xpod-wave">
+          ${WAVE_HEIGHTS.map((h, i) => `<div class="xpod-bar" data-bar-idx="${i}" style="height:${h}%;animation-delay:${(i % 5) * 0.1}s;"></div>`).join("")}
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:11px;color:#94a3b8;font-weight:650;">
+        <span class="xpod-cur">0:00</span>
+        <span class="xpod-dur">0:00</span>
+      </div>
+      <audio src="${audioUrl}" preload="metadata" hidden></audio>
+    `;
+
+    const audio = wrap.querySelector("audio");
+    const playBtn = wrap.querySelector(".xpod-play");
+    const waveEl = wrap.querySelector(".xpod-wave");
+    const bars = [...wrap.querySelectorAll(".xpod-bar")];
+    const curEl = wrap.querySelector(".xpod-cur");
+    const durEl = wrap.querySelector(".xpod-dur");
+    const speedBtn = wrap.querySelector(".xpod-speed");
+    const speeds = [1, 1.5, 2];
+    let speedIdx = 0;
+
+    const fmt = sec => {
+      if (!isFinite(sec) || sec < 0) return "0:00";
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m}:${s < 10 ? "0" : ""}${s}`;
+    };
+
+    audio.onloadedmetadata = () => { durEl.textContent = fmt(audio.duration); };
+    audio.ontimeupdate = () => {
+      curEl.textContent = fmt(audio.currentTime);
+      const pct = audio.duration ? (audio.currentTime / audio.duration) : 0;
+      const activeCount = Math.round(pct * bars.length);
+      bars.forEach((b, idx) => b.classList.toggle("active", idx < activeCount));
+    };
+    audio.onended = () => {
+      wrap.classList.remove("playing");
+      playBtn.textContent = "▶";
+    };
+
+    playBtn.onclick = e => {
+      e.stopPropagation();
+      if (audio.paused) {
+        document.querySelectorAll(".xpod-card audio").forEach(a => { if (a !== audio) a.pause(); });
+        document.querySelectorAll(".xpod-card").forEach(c => { if (c !== wrap) { c.classList.remove("playing"); c.querySelector(".xpod-play").textContent = "▶"; } });
+        audio.play();
+        wrap.classList.add("playing");
+        playBtn.textContent = "⏸";
+      } else {
+        audio.pause();
+        wrap.classList.remove("playing");
+        playBtn.textContent = "▶";
+      }
+    };
+
+    waveEl.onclick = e => {
+      e.stopPropagation();
+      if (!audio.duration) return;
+      const rect = waveEl.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      audio.currentTime = ratio * audio.duration;
+    };
+
+    speedBtn.onclick = e => {
+      e.stopPropagation();
+      speedIdx = (speedIdx + 1) % speeds.length;
+      audio.playbackRate = speeds[speedIdx];
+      speedBtn.textContent = speeds[speedIdx].toFixed(1) + "x";
+    };
+
+    return wrap;
+  }
+
+  // Upgrade any plain <audio> or audio video-box in feed posts into the Futuristic Podcast Player
+  function upgradePodcastPlayers() {
+    document.querySelectorAll("#xf-feed-list .xf-post").forEach(card => {
+      const mainCol = card.querySelector(".xf-post-main");
+      if (!mainCol) return;
+
+      // Replace plain <audio> elements
+      mainCol.querySelectorAll("audio").forEach(aud => {
+        if (aud.closest(".xpod-card")) return;
+        const src = aud.src || aud.querySelector("source")?.src;
+        if (!src) return;
+        const holder = aud.closest("div") || aud;
+        holder.replaceWith(createFuturisticPodcastPlayer(src));
+      });
+
+      // Replace <video> tags that are actually audio files (.webm/.mp3/.m4a/ogg)
+      mainCol.querySelectorAll("video").forEach(vid => {
+        const src = vid.src || "";
+        if (/\.(mp3|wav|ogg|m4a|webm)(\?|$)/i.test(src) && vid.videoHeight === 0) {
+          const holder = vid.closest("div") || vid;
+          holder.replaceWith(createFuturisticPodcastPlayer(src));
+        }
+      });
+    });
+  }
+  setInterval(upgradePodcastPlayers, 500);
   async function uploadMediaFileDirect(file) {
     const fd = new FormData();
     fd.append("file", file, file.name || `media-${Date.now()}`);
@@ -11,385 +175,231 @@ window.addEventListener("DOMContentLoaded", () => {
     return data.url;
   }
 
-  // 2. Universal In-App Video & Audio Renderer (YouTube, TikTok, Instagram, Facebook, MP4, WebM, Audio)
-  function buildInAppMediaHtml(url, type = "video") {
-    if (!url) return "";
-    if (type === "audio" || (/\.(mp3|wav|ogg|m4a)(\?|$)/i.test(url) && type !== "video")) {
-      return `<div style="padding:10px 12px;border-radius:14px;background:rgba(255,255,255,0.06);border:1px solid rgba(148,163,184,0.2);"><audio src="${url}" controls style="width:100%;height:38px;"></audio></div>`;
-    }
+  // Unified Camera Studio (Switch seamlessly between Photo/Selfie & Video Recording)
+  const camStudio = document.createElement("div");
+  camStudio.style.cssText = "display:none;position:fixed;inset:0;z-index:4150;background:#000;color:#fff;flex-direction:column;";
+  document.body.appendChild(camStudio);
 
-    const yt = url.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{6,})/);
-    if (yt) {
-      const isShort = url.includes("/shorts/");
-      const embedUrl = `https://youtube.com{yt[1]}?playsinline=1`;
-      return `<div style="width:100%;max-height:400px;aspect-ratio:${isShort ? "9/16" : "16/9"};border-radius:16px;overflow:hidden;background:#000;"><iframe src="${embedUrl}" allowfullscreen allow="autoplay; encrypted-media" style="width:100%;height:100%;border:0;"></iframe></div>`;
-    }
-
-    const tt = url.match(/tiktok\.com\/.*\/video\/(\d+)/);
-    if (tt) {
-      const embedUrl = `https://tiktok.com{tt[1]}`;
-      return `<div style="width:100%;max-height:440px;aspect-ratio:9/16;border-radius:16px;overflow:hidden;background:#000;"><iframe src="${embedUrl}" allowfullscreen style="width:100%;height:100%;border:0;"></iframe></div>`;
-    }
-
-    const ig = url.match(/instagram\.com\/(?:p|reel|tv)\/([\w-]+)/);
-    if (ig) {
-      const embedUrl = `https://instagram.com{ig[1]}/embed`;
-      return `<div style="width:100%;max-height:440px;aspect-ratio:9/16;border-radius:16px;overflow:hidden;background:#000;"><iframe src="${embedUrl}" allowfullscreen style="width:100%;height:100%;border:0;"></iframe></div>`;
-    }
-
-    if (/facebook\.com|fb\.watch/.test(url)) {
-      const fbSrc = `https://facebook.com{encodeURIComponent(url)}&show_text=false`;
-      return `<div style="width:100%;max-height:380px;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#000;"><iframe src="${fbSrc}" allowfullscreen style="width:100%;height:100%;border:0;"></iframe></div>`;
-    }
-
-    if (type === "image") {
-      return `<img src="${url}" style="width:100%;max-height:360px;object-fit:cover;border-radius:16px;">`;
-    }
-
-    return `<div style="width:100%;max-height:380px;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#000;"><video src="${url}" controls playsinline style="width:100%;height:100%;object-fit:cover;"></video></div>`;
-  }
-
-  function upgradeFeedEmbeds() {
-    const feed = $("xf-feed-list");
-    if (!feed) return;
-    feed.querySelectorAll(".xf-post").forEach(card => {
-      if (card.dataset.xmsChecked === "1") return;
-      card.dataset.xmsChecked = "1";
-      const mainCol = card.querySelector(".xf-post-main");
-      if (!mainCol) return;
-
-      const links = [...mainCol.querySelectorAll("a[href]")].map(a => a.href);
-      const vidLink = links.find(u => /youtube\.com|youtu\.be|tiktok\.com|instagram\.com\/(?:p|reel|tv)|facebook\.com|fb\.watch/.test(u));
-      if (vidLink && !mainCol.querySelector("iframe")) {
-        const wrap = document.createElement("div");
-        wrap.innerHTML = buildInAppMediaHtml(vidLink, "video");
-        const actBar = mainCol.querySelector(".xf-x-actions");
-        if (actBar && wrap.firstElementChild) mainCol.insertBefore(wrap.firstElementChild, actBar);
-      }
-
-      mainCol.querySelectorAll("img").forEach(img => {
-        const s = img.src || "";
-        if (/\.(mp4|webm|mov|m4v)(\?|$)/i.test(s) || s.includes("/video/upload/")) {
-          const wrap = document.createElement("div");
-          wrap.innerHTML = buildInAppMediaHtml(s, "video");
-          if (wrap.firstElementChild) img.replaceWith(wrap.firstElementChild);
-        } else if (/\.(mp3|wav|ogg|m4a)(\?|$)/i.test(s)) {
-          const wrap = document.createElement("div");
-          wrap.innerHTML = buildInAppMediaHtml(s, "audio");
-          if (wrap.firstElementChild) img.replaceWith(wrap.firstElementChild);
-        }
-      });
-    });
-  }
-  setInterval(upgradeFeedEmbeds, 500);
-  const studioModal = document.createElement("div");
-  studioModal.id = "xms-studio-modal";
-  studioModal.style.cssText = "display:none;position:fixed;inset:0;z-index:4100;background:#060e14;color:#f1f5f9;flex-direction:column;";
-  document.body.appendChild(studioModal);
-
-  function openRichMediaStudio({ target = "post", initialTab = "camera" } = {}) {
-    let tab = initialTab;
+  function openUnifiedCameraAndVideo(onMediaReady) {
+    let captureMode = "photo"; // 'photo' | 'video'
     let facingMode = "user";
     let stream = null;
     let recorder = null;
     let chunks = [];
-    let previewUrl = "";
-    let mediaKind = "image";
-    let caption = "";
-    let isRecording = false;
+    let isRec = false;
 
-    function stopTracks() {
-      if (stream) {
-        stream.getTracks().forEach(t => t.stop());
-        stream = null;
-      }
+    function stopCam() {
+      if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
     }
 
-    function getSupportedMime(isAudioOnly) {
-      const candidates = isAudioOnly
-        ? ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"]
-        : ["video/webm;codecs=vp8,opus", "video/webm", "video/mp4"];
-      if (typeof MediaRecorder === "undefined") return "";
-      return candidates.find(m => MediaRecorder.isTypeSupported(m)) || "";
-    }
-
-    async function startLiveCamera(withAudio = false) {
-      stopTracks();
+    async function startCam() {
+      stopCam();
       try {
         stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode },
-          audio: withAudio
+          audio: captureMode === "video"
         });
-        const v = $("xms-live-video");
+        const v = $("ucs-video");
         if (v) v.srcObject = stream;
       } catch (err) {
-        const msg = $("xms-cam-msg");
-        if (msg) msg.textContent = "Webcam blocked or unavailable—tap Device Cam / File below to capture directly from your phone camera.";
+        const msg = $("ucs-msg");
+        if (msg) msg.textContent = "Tap Device Cam below to capture photo or video directly from your phone camera.";
       }
     }
 
-    function drawStudio() {
-      const previewBox = previewUrl
-        ? `<div style="display:flex;flex-direction:column;gap:8px;">
-            ${buildInAppMediaHtml(previewUrl, mediaKind)}
-            <button type="button" id="xms-clear-prev" class="xf-glass-btn" style="align-self:flex-start;">✕ Replace Media</button>
-          </div>`
-        : "";
-
-      let tabBody = "";
-      if (tab === "camera") {
-        tabBody = `
-          <div style="position:relative;border-radius:18px;overflow:hidden;background:#000;aspect-ratio:3/4;max-height:46dvh;display:flex;align-items:center;justify-content:center;">
-            <video id="xms-live-video" autoplay playsinline muted style="width:100%;height:100%;object-fit:cover;transform:${facingMode === "user" ? "scaleX(-1)" : "none"};"></video>
-            <div id="xms-cam-msg" style="position:absolute;padding:14px;text-align:center;font-size:12.5px;opacity:0.85;"></div>
+    function drawCam() {
+      camStudio.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px;z-index:5;">
+          <button type="button" id="ucs-close" class="xf-glass-btn">✕</button>
+          <div style="display:flex;gap:6px;background:rgba(255,255,255,0.1);padding:3px;border-radius:999px;">
+            <button type="button" id="ucs-mode-photo" class="xf-glass-btn ${captureMode === "photo" ? "active" : ""}" style="border:0;">🤳 Photo</button>
+            <button type="button" id="ucs-mode-video" class="xf-glass-btn ${captureMode === "video" ? "active" : ""}" style="border:0;">🎥 Video</button>
           </div>
-          <div style="display:flex;align-items:center;justify-content:space-around;padding:6px 0;">
-            <button type="button" id="xms-flip-btn" class="xf-glass-btn">🔄 Flip (${facingMode === "user" ? "Selfie" : "Back"})</button>
-            <button type="button" id="xms-snap-btn" style="width:62px;height:62px;border-radius:50%;border:4px solid #fff;background:rgba(255,255,255,0.3);cursor:pointer;" title="Take Selfie / Photo"></button>
-            <button type="button" id="xms-native-cam-btn" class="xf-glass-btn">📱 Device Cam</button>
-            <input type="file" id="xms-native-cam-inp" accept="image/*" capture="user" hidden>
-          </div>
-        `;
-      } else if (tab === "video") {
-        tabBody = `
-          <div style="position:relative;border-radius:18px;overflow:hidden;background:#000;aspect-ratio:16/9;max-height:40dvh;display:flex;align-items:center;justify-content:center;">
-            <video id="xms-live-video" autoplay playsinline muted style="width:100%;height:100%;object-fit:cover;"></video>
-            <div id="xms-cam-msg" style="position:absolute;padding:14px;text-align:center;font-size:12.5px;opacity:0.85;"></div>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
-            <button type="button" id="xms-vid-rec-btn" class="xf-glass-btn active" style="${isRecording ? "background:#ef4444;border-color:#ef4444;" : ""}">
-              ${isRecording ? "⏹ Stop & Upload Video" : "🔴 Record Live Video"}
-            </button>
-            <button type="button" id="xms-vid-pick-btn" class="xf-glass-btn">📁 Upload Video File</button>
-            <input type="file" id="xms-vid-pick-inp" accept="video/*" hidden>
-          </div>
-        `;
-      } else if (tab === "audio") {
-        tabBody = `
-          <div style="padding:26px 16px;border-radius:18px;border:1px solid rgba(148,163,184,0.2);background:rgba(255,255,255,0.03);text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px;">
-            <div style="font-size:42px;">🎙️</div>
-            <div id="xms-aud-status" style="font-size:13.5px;font-weight:750;">${isRecording ? "Recording microphone live..." : "Record a voice note or upload an audio track"}</div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
-              <button type="button" id="xms-aud-rec-btn" class="xf-glass-btn active" style="${isRecording ? "background:#ef4444;border-color:#ef4444;" : ""}">
-                ${isRecording ? "⏹ Stop & Upload Audio" : "● Record Voice"}
-              </button>
-              <button type="button" id="xms-aud-pick-btn" class="xf-glass-btn">🎵 Upload Audio File</button>
-              <input type="file" id="xms-aud-pick-inp" accept="audio/*" hidden>
-            </div>
-          </div>
-        `;
-      } else {
-        tabBody = `
-          <div style="padding:16px;border-radius:18px;border:1px solid rgba(56,189,248,0.3);background:rgba(56,189,248,0.06);display:flex;flex-direction:column;gap:10px;">
-            <div style="font-size:13px;font-weight:800;color:#38bdf8;">🔗 EMBED VIDEO FROM ANY PLATFORM</div>
-            <div style="font-size:12px;opacity:0.75;">Paste a link from <b>YouTube, YouTube Shorts, TikTok, Instagram Reels, or Facebook</b>—it plays directly inside the app.</div>
-            <div style="display:flex;gap:8px;">
-              <input id="xms-embed-inp" class="field-input" placeholder="https://tiktok.com... or https://youtu.be..." style="flex:1;background:rgba(255,255,255,0.08);color:#fff;">
-              <button type="button" id="xms-embed-apply" class="xf-glass-btn active">Preview</button>
-            </div>
-          </div>
-        `;
-      }
-
-      studioModal.innerHTML = `
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid rgba(148,163,184,0.15);">
-          <button type="button" id="xms-close" style="border:0;background:transparent;color:#fff;font-size:20px;cursor:pointer;">✕</button>
-          <strong style="font-size:14.5px;">${target === "status" ? "New Status Media" : "Rich Media Studio"}</strong>
-          <button type="button" id="xms-post-btn" class="xf-glass-btn active" style="padding:7px 18px;">${target === "status" ? "Post Status" : "Post to Feed"}</button>
+          <button type="button" id="ucs-flip" class="xf-glass-btn">🔄</button>
         </div>
 
-        <div style="display:flex;gap:6px;padding:10px 14px;border-bottom:1px solid rgba(148,163,184,0.12);overflow-x:auto;">
-          <button type="button" class="xf-glass-btn ${tab === "camera" ? "active" : ""}" data-xms-tab="camera">🤳 Selfie / Photo</button>
-          <button type="button" class="xf-glass-btn ${tab === "video" ? "active" : ""}" data-xms-tab="video">🎥 Video</button>
-          <button type="button" class="xf-glass-btn ${tab === "audio" ? "active" : ""}" data-xms-tab="audio">🎙️ Audio</button>
-          <button type="button" class="xf-glass-btn ${tab === "embed" ? "active" : ""}" data-xms-tab="embed">🔗 Embed Link</button>
+        <div style="flex:1;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;">
+          <video id="ucs-video" autoplay playsinline muted style="width:100%;height:100%;object-fit:cover;transform:${facingMode === "user" ? "scaleX(-1)" : "none"};"></video>
+          <div id="ucs-msg" style="position:absolute;padding:18px;text-align:center;font-size:13px;opacity:0.85;"></div>
         </div>
 
-        <div style="flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:12px;">
-          ${previewUrl ? previewBox : tabBody}
-          <textarea id="xms-caption" rows="2" placeholder="Write a caption (#hashtags & @mentions supported)..." style="width:100%;background:rgba(255,255,255,0.06);border:1px solid rgba(148,163,184,0.2);border-radius:14px;padding:11px;color:#fff;font-size:15px;outline:none;resize:none;">${caption}</textarea>
+        <div style="padding:18px 20px calc(24px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:space-around;background:rgba(0,0,0,0.8);">
+          <button type="button" id="ucs-device-btn" class="xf-glass-btn">📱 Device Cam</button>
+          <input type="file" id="ucs-device-inp" accept="${captureMode === "photo" ? "image/*" : "video/*"}" capture="${facingMode}" hidden>
+
+          <button type="button" id="ucs-shutter" style="width:68px;height:68px;border-radius:50%;border:4px solid #fff;background:${captureMode === "video" ? (isRec ? "#ef4444" : "#dc2626") : "rgba(255,255,255,0.3)"};cursor:pointer;display:grid;place-items:center;color:#fff;font-weight:900;">
+            ${captureMode === "video" ? (isRec ? "⏹" : "REC") : ""}
+          </button>
+
+          <span style="width:92px;"></span>
         </div>
       `;
 
-    studioModal.style.display = "flex";
-      $("xms-close").onclick = () => { stopTracks(); studioModal.style.display = "none"; };
-      $("xms-caption").oninput = e => { caption = e.target.value; };
+      camStudio.style.display = "flex";
+      $("ucs-close").onclick = () => { stopCam(); camStudio.style.display = "none"; };
+      $("ucs-mode-photo").onclick = () => { if (!isRec) { captureMode = "photo"; drawCam(); startCam(); } };
+      $("ucs-mode-video").onclick = () => { if (!isRec) { captureMode = "video"; drawCam(); startCam(); } };
+      $("ucs-flip").onclick = () => { if (!isRec) { facingMode = facingMode === "user" ? "environment" : "user"; drawCam(); startCam(); } };
+      $("ucs-device-btn").onclick = () => $("ucs-device-inp").click();
 
-      studioModal.querySelectorAll("[data-xms-tab]").forEach(btn => {
-        btn.onclick = () => {
-          stopTracks();
-          isRecording = false;
-          tab = btn.dataset.xmsTab;
-          drawStudio();
-        };
-      });
-
-      if ($("xms-clear-prev")) {
-        $("xms-clear-prev").onclick = () => { previewUrl = ""; drawStudio(); };
-      }
-
-      async function handleUploadedFile(file, kind) {
+      $("ucs-device-inp").onchange = async e => {
+        const file = e.target.files?.[0];
         if (!file) return;
-        const postBtn = $("xms-post-btn");
-        if (postBtn) { postBtn.disabled = true; postBtn.textContent = "Uploading..."; }
+        $("ucs-device-btn").textContent = "Uploading...";
         try {
-          previewUrl = await uploadMediaFileDirect(file);
-          mediaKind = kind;
-          stopTracks();
-          drawStudio();
+          const url = await uploadMediaFileDirect(file);
+          stopCam();
+          camStudio.style.display = "none";
+          onMediaReady(url, captureMode === "photo" ? "image" : "video");
         } catch (err) {
           alert("Upload failed: " + err.message);
-        } finally {
-          if ($("xms-post-btn")) {
-            $("xms-post-btn").disabled = false;
-            $("xms-post-btn").textContent = target === "status" ? "Post Status" : "Post to Feed";
-          }
         }
-      }
+      };
 
-      if (!previewUrl && tab === "camera") {
-        startLiveCamera(false);
-        $("xms-flip-btn").onclick = () => { facingMode = facingMode === "user" ? "environment" : "user"; startLiveCamera(false); };
-        $("xms-native-cam-btn").onclick = () => $("xms-native-cam-inp").click();
-        $("xms-native-cam-inp").onchange = e => handleUploadedFile(e.target.files?.[0], "image");
-        $("xms-snap-btn").onclick = () => {
-          const v = $("xms-live-video");
-          if (!v || !v.videoWidth) return alert("Camera not ready yet—tap Device Cam to capture directly from your phone camera.");
+      $("ucs-shutter").onclick = () => {
+        const v = $("ucs-video");
+        if (captureMode === "photo") {
+          if (!v || !v.videoWidth) return alert("Tap Device Cam on the left to take a photo.");
           const c = document.createElement("canvas");
-          c.width = v.videoWidth;
-          c.height = v.videoHeight;
+          c.width = v.videoWidth; c.height = v.videoHeight;
           const ctx = c.getContext("2d");
           if (facingMode === "user") { ctx.translate(c.width, 0); ctx.scale(-1, 1); }
           ctx.drawImage(v, 0, 0);
-          c.toBlob(b => {
-            if (b) handleUploadedFile(new File([b], `selfie-${Date.now()}.jpg`, { type: "image/jpeg" }), "image");
+          c.toBlob(async b => {
+            if (!b) return;
+            $("ucs-shutter").textContent = "...";
+            const url = await uploadMediaFileDirect(new File([b], `selfie-${Date.now()}.jpg`, { type: "image/jpeg" }));
+            stopCam();
+            camStudio.style.display = "none";
+            onMediaReady(url, "image");
           }, "image/jpeg", 0.9);
-        };
-      }
-
-      if (!previewUrl && tab === "video") {
-        startLiveCamera(true);
-        $("xms-vid-pick-btn").onclick = () => $("xms-vid-pick-inp").click();
-        $("xms-vid-pick-inp").onchange = e => handleUploadedFile(e.target.files?.[0], "video");
-        $("xms-vid-rec-btn").onclick = () => {
-          if (isRecording && recorder) { recorder.stop(); return; }
-          if (!stream) return alert("Camera stream unavailable—tap Upload Video File instead.");
+        } else {
+          if (isRec && recorder) { recorder.stop(); return; }
+          if (!stream) return alert("Tap Device Cam on the left to record video.");
           chunks = [];
-          const mime = getSupportedMime(false);
+          const mime = ["video/webm;codecs=vp8,opus", "video/webm", "video/mp4"].find(m => MediaRecorder.isTypeSupported(m)) || "";
           recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
           recorder.ondataavailable = ev => { if (ev.data.size) chunks.push(ev.data); };
-          recorder.onstop = () => {
-            isRecording = false;
+          recorder.onstop = async () => {
+            isRec = false;
             const blob = new Blob(chunks, { type: mime || "video/webm" });
-            handleUploadedFile(new File([blob], `live-video-${Date.now()}.webm`, { type: blob.type }), "video");
+            const url = await uploadMediaFileDirect(new File([blob], `video-${Date.now()}.webm`, { type: blob.type }));
+            stopCam();
+            camStudio.style.display = "none";
+            onMediaReady(url, "video");
           };
           recorder.start();
-          isRecording = true;
-          drawStudio();
-        };
-      }
-
-      if (!previewUrl && tab === "audio") {
-        $("xms-aud-pick-btn").onclick = () => $("xms-aud-pick-inp").click();
-        $("xms-aud-pick-inp").onchange = e => handleUploadedFile(e.target.files?.[0], "audio");
-        $("xms-aud-rec-btn").onclick = async () => {
-          if (isRecording && recorder) { recorder.stop(); return; }
-          try {
-            stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            chunks = [];
-            const mime = getSupportedMime(true);
-            recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
-            recorder.ondataavailable = ev => { if (ev.data.size) chunks.push(ev.data); };
-            recorder.onstop = () => {
-              isRecording = false;
-              stopTracks();
-              const blob = new Blob(chunks, { type: mime || "audio/webm" });
-              handleUploadedFile(new File([blob], `voice-${Date.now()}.webm`, { type: blob.type }), "audio");
-            };
-            recorder.start();
-            isRecording = true;
-            drawStudio();
-          } catch (err) {
-            alert("Microphone access blocked: " + err.message);
-          }
-        };
-      }
-
-      if (!previewUrl && tab === "embed") {
-        $("xms-embed-apply").onclick = () => {
-          const raw = $("xms-embed-inp").value.trim();
-          if (!raw.startsWith("http")) return alert("Paste a valid https:// video link from TikTok, YouTube, Instagram, or Facebook.");
-          previewUrl = raw;
-          mediaKind = "video";
-          drawStudio();
-        };
-      }
-
-      $("xms-post-btn").onclick = async () => {
-        if (!previewUrl && !caption.trim()) return alert("Capture/upload media, paste a video link, or write a caption first.");
-        const btn = $("xms-post-btn");
-        btn.disabled = true;
-        btn.textContent = "Publishing...";
-        try {
-          if (target === "status") {
-            await window.api("/api/statuses", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                type: previewUrl ? mediaKind : "text",
-                media_url: mediaKind !== "audio" ? previewUrl : "",
-                audio_url: mediaKind === "audio" ? previewUrl : "",
-                text_content: caption.trim(),
-                caption: caption.trim()
-              })
-            });
-          } else {
-            await window.api("/api/field-posts", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                scope: "public_field",
-                media_type: previewUrl ? mediaKind : "text",
-                media_url: previewUrl,
-                media_urls: previewUrl ? [previewUrl] : [],
-                content: caption.trim()
-              })
-            });
-          }
-          stopTracks();
-          studioModal.style.display = "none";
-          document.querySelector('.glass-nav-btn[data-tab="status"]')?.click();
-        } catch (err) {
-          alert("Publish failed: " + err.message);
-        } finally {
-          btn.disabled = false;
+          isRec = true;
+          drawCam();
         }
       };
     }
 
-    drawStudio();
+    drawCam();
+    startCam();
   }
 
-  window.openRichMediaStudio = openRichMediaStudio;
+  // Wire Every Icon Inside the "+" X Post Composer Toolbar Cleanly
+  async function attachMediaToComposer(url, type) {
+    const caption = $("xc-text")?.value?.trim() || "";
+    await window.api("/api/field-posts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        scope: "public_field",
+        media_type: type,
+        media_url: url,
+        media_urls: [url],
+        content: caption
+      })
+    });
+    const comp = $("xf-x-composer");
+    if (comp) comp.style.display = "none";
+    document.querySelector('.glass-nav-btn[data-tab="status"]')?.click();
+  }
 
-  // Hook WhatsApp Camera FAB (#xf-wa-cam-btn) & add dedicated "🎥 Cam / Video / Audio" pill on Updates
-  document.addEventListener("click", e => {
-    if (e.target.closest("#xf-wa-cam-btn")) {
+  document.addEventListener("click", async e => {
+    // 1. Camera Icon in Composer -> Unified Photo / Video Switcher
+    if (e.target.closest("#xc-ic-cam")) {
       e.stopImmediatePropagation();
-      openRichMediaStudio({ target: "status", initialTab: "camera" });
+      openUnifiedCameraAndVideo((url, type) => attachMediaToComposer(url, type));
+      return;
+    }
+
+    // 2. Mic Icon in Composer -> Record Voice OR Upload Audio File (Futuristic Podcast)
+    if (e.target.closest("#xc-ic-voice")) {
+      e.stopImmediatePropagation();
+      const choice = prompt("Podcast & Voice Studio:\n1 = Record Live Voice Note\n2 = Upload Audio File (.mp3 / .m4a / .wav)");
+      if (choice === "1") {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const chunks = [];
+          const rec = new MediaRecorder(stream);
+          rec.ondataavailable = ev => { if (ev.data.size) chunks.push(ev.data); };
+          rec.onstop = async () => {
+            stream.getTracks().forEach(t => t.stop());
+            const blob = new Blob(chunks, { type: "audio/webm" });
+            const url = await uploadMediaFileDirect(new File([blob], `podcast-${Date.now()}.webm`, { type: "audio/webm" }));
+            await attachMediaToComposer(url, "audio");
+          };
+          rec.start();
+          alert("🎙️ Recording live! Click OK when finished to publish your podcast audio.");
+          rec.stop();
+        } catch (err) {
+          alert("Microphone blocked: " + err.message);
+        }
+      } else if (choice === "2") {
+        const inp = document.createElement("input");
+        inp.type = "file";
+        inp.accept = "audio/*";
+        inp.onchange = async ev => {
+          const f = ev.target.files?.[0];
+          if (!f) return;
+          const url = await uploadMediaFileDirect(f);
+          await attachMediaToComposer(url, "audio");
+        };
+        inp.click();
+      }
+      return;
+    }
+
+    // 3. VID Icon in Composer -> Embed TikTok/YouTube/IG/FB Video Link OR Upload Video File
+    if (e.target.closest("#xc-ic-video")) {
+      e.stopImmediatePropagation();
+      const link = prompt("Paste a YouTube, TikTok, Instagram Reels, or Facebook video URL to embed in-app — OR leave blank and tap OK to upload a video file:");
+      if (link && link.trim().startsWith("http")) {
+        await attachMediaToComposer(link.trim(), "video");
+      } else if (link !== null) {
+        const inp = document.createElement("input");
+        inp.type = "file";
+        inp.accept = "video/*";
+        inp.onchange = async ev => {
+          const f = ev.target.files?.[0];
+          if (!f) return;
+          const url = await uploadMediaFileDirect(f);
+          await attachMediaToComposer(url, "video");
+        };
+        inp.click();
+      }
+      return;
+    }
+
+    // 4. LIVE Icon in Composer -> Living Action Post Studio (RSVP, Challenge, Support)
+    if (e.target.closest("#xc-ic-live")) {
+      e.stopImmediatePropagation();
+      const comp = $("xf-x-composer");
+      if (comp) comp.style.display = "none";
+      const lpBtn = document.querySelector("#xlp-studio-modal ~ button");
+      if (lpBtn) lpBtn.click();
+      return;
+    }
+
+    // 5. Plus (⊕) Icon in Composer -> Multi-Post Thread & Poll Studio
+    if (e.target.closest("#xc-ic-more")) {
+      e.stopImmediatePropagation();
+      const comp = $("xf-x-composer");
+      if (comp) comp.style.display = "none";
+      if (typeof window.openMultiThreadComposer === "function") window.openMultiThreadComposer();
     }
   }, true);
-
-  const mediaPill = document.createElement("button");
-  mediaPill.type = "button";
-  mediaPill.className = "xf-glass-btn active";
-  mediaPill.style.cssText = "position:fixed;right:18px;bottom:146px;z-index:45;padding:9px 14px;font-size:12px;display:none;box-shadow:0 8px 22px rgba(0,0,0,0.35);border-color:rgba(16,185,129,0.5);";
-  mediaPill.textContent = "🎥 Cam / Video / Audio";
-  mediaPill.onclick = () => openRichMediaStudio({ target: "post", initialTab: "camera" });
-  document.body.appendChild(mediaPill);
-
-  setInterval(() => {
-    const isStatus = document.body.classList.contains("xf-status-active");
-    mediaPill.style.display = isStatus ? "inline-flex" : "none";
-  }, 350);
 });
