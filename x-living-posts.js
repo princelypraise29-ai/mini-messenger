@@ -214,17 +214,4 @@ window.addEventListener("DOMContentLoaded", () => {
     drawStudio();
   }
 
-  // Floating "⚡ Living Post" Pill beside Poll / Thread when Updates is active
-  const livingPill = document.createElement("button");
-  livingPill.type = "button";
-  livingPill.className = "xf-glass-btn active";
-  livingPill.style.cssText = "position:fixed;right:192px;bottom:96px;z-index:45;padding:9px 13px;font-size:12px;display:none;box-shadow:0 8px 22px rgba(0,0,0,0.35);border-color:rgba(56,189,248,0.5);";
-  livingPill.textContent = "⚡ Living Post";
-  livingPill.onclick = () => openLivingPostStudio();
-  document.body.appendChild(livingPill);
-
-  setInterval(() => {
-    const isStatus = document.body.classList.contains("xf-status-active");
-    livingPill.style.display = isStatus ? "inline-flex" : "none";
-  }, 350);
 });
