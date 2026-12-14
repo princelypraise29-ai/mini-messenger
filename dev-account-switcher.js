@@ -3,7 +3,6 @@
   let activeUid = localStorage.getItem(STORAGE_KEY) || "";
   let accountsList = [];
 
-  // 1. Immediately hide any login/auth overlay via CSS so Desktop & Mobile never get stuck on login
   const hideStyle = document.createElement("style");
   hideStyle.textContent = `
     #auth-screen, #login-screen, #auth-modal, #auth-overlay, .auth-screen, .login-container {
@@ -14,7 +13,6 @@
   `;
   (document.head || document.documentElement).appendChild(hideStyle);
 
-  // 2. Attach x-dev-account header automatically to every /api/ request
   const origFetch = window.fetch.bind(window);
   window.fetch = (input, init = {}) => {
     const url = typeof input === "string" ? input : (input?.url || "");
@@ -52,17 +50,18 @@
     return false;
   }
 
-  // 3. Floating 1-Tap Account Switcher Pill
   const bar = document.createElement("div");
-  bar.style.cssText = "position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:4200;display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:rgba(10,20,28,0.92);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,0.18);color:#f1f5f9;font-size:11.5px;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,0.4);";
+  bar.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;border-radius:14px;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.35);color:#f1f5f9;font-size:12.5px;font-weight:750;margin:10px 0;";
 
   function renderBar() {
     bar.innerHTML = `
-      <span style="opacity:0.75;">👤</span>
-      <select id="sm-dev-select" style="background:transparent;border:0;color:#fff;font-size:11.5px;font-weight:750;outline:none;max-width:155px;cursor:pointer;">
-        ${accountsList.map(a => `<option value="${a.id}" style="background:#0d171f;color:#fff;" ${a.id === activeUid ? "selected" : ""}>${a.display_name}</option>`).join("")}
-      </select>
-      <button type="button" id="sm-dev-new" style="border:0;background:rgba(255,255,255,0.14);color:#fff;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:800;cursor:pointer;" title="Create Test Account">+ Acc</button>
+      <div style="display:flex;align-items:center;gap:6px;flex:1;min-width:0;">
+        <span>👤</span>
+        <select id="sm-dev-select" style="background:transparent;border:0;color:#fff;font-size:13px;font-weight:800;outline:none;width:100%;cursor:pointer;">
+          ${accountsList.map(a => `<option value="${a.id}" style="background:#0d171f;color:#fff;" ${a.id === activeUid ? "selected" : ""}>${a.display_name} ⌄</option>`).join("")}
+        </select>
+      </div>
+      <button type="button" id="sm-dev-new" style="border:0;background:rgba(56,189,248,0.25);color:#38bdf8;border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:800;cursor:pointer;flex-shrink:0;">+ New Account</button>
     `;
 
     const sel = document.getElementById("sm-dev-select");
@@ -98,12 +97,25 @@
     }
   }
 
-  async function bootSwitcher() {
-        const profTarget = document.querySelector("#edit-profile-modal h2, #profile-modal h2, .modal-header h3") || document.body;
-    if (profTarget === document.body) {
-      bar.style.cssText = "position:fixed;bottom:14px;left:14px;z-index:4200;display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:rgba(10,20,28,0.92);border:1px solid rgba(255,255,255,0.18);color:#f1f5f9;font-size:11.5px;font-weight:700;";
+  function mountSwitcherInProfile() {
+    const profContainer =
+      document.querySelector("#edit-profile-modal .modal-body, #profile-modal .modal-body, #settings-panel, #tab-panel-settings") ||
+      Array.from(document.querySelectorAll("div, section")).find(el =>
+        el.offsetParent !== null &&
+        el.id !== "xf-x-composer" &&
+        !el.closest("#xf-x-composer") &&
+        /edit my profile|cover photo|display name/i.test(el.textContent || "") &&
+        el.clientHeight > 180 && el.clientHeight < 850
+      );
+
+    if (profContainer) {
+      if (!profContainer.contains(bar)) profContainer.prepend(bar);
+    } else if (bar.parentElement) {
+      bar.remove();
     }
-    if (!profTarget.contains(bar)) profTarget.appendChild(bar);
+  }
+
+  async function bootSwitcher() {
     try {
       const res = await origFetch("/api/dev/accounts");
       accountsList = await res.json();
@@ -121,15 +133,10 @@
         }
         sessionStorage.removeItem("sm_dev_reloaded");
       }
-      // Hide any standalone login card containing "Continue with Google"
-      document.querySelectorAll("button").forEach(btn => {
-        if (/continue with google/i.test(btn.textContent || "")) {
-          const card = btn.closest("div[style*='fixed'], section, #auth-screen, .auth-card") || btn.parentElement?.parentElement;
-          if (card && card.id !== "app-shell") card.style.setProperty("display", "none", "important");
-        }
-      });
     } catch (_) {}
   }
+
+  setInterval(mountSwitcherInProfile, 500);
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", bootSwitcher);
