@@ -3,16 +3,6 @@
   let activeUid = localStorage.getItem(STORAGE_KEY) || "";
   let accountsList = [];
 
-  const hideStyle = document.createElement("style");
-  hideStyle.textContent = `
-    #auth-screen, #login-screen, #auth-modal, #auth-overlay, .auth-screen, .login-container {
-      display: none !important;
-      visibility: hidden !important;
-      pointer-events: none !important;
-    }
-  `;
-  (document.head || document.documentElement).appendChild(hideStyle);
-
   const origFetch = window.fetch.bind(window);
   window.fetch = (input, init = {}) => {
     const url = typeof input === "string" ? input : (input?.url || "");
