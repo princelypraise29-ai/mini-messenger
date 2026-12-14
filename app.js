@@ -59,6 +59,9 @@ app.get('/x-thread-composer.js', (req, res) => {
 app.get('/x-explore-notify.js', (req, res) => {
   res.sendFile(__dirname + '/x-explore-notify.js');
 });
+app.get('/x-living-posts.js', (req, res) => {
+  res.sendFile(__dirname + '/x-living-posts.js');
+});
 
 app.get('/dev-account-switcher.js', (req, res) => {
   res.sendFile(__dirname + '/dev-account-switcher.js');
