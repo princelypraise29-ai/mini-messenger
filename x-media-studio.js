@@ -1,20 +1,19 @@
 window.addEventListener("DOMContentLoaded", () => {
   const $ = id => document.getElementById(id);
 
-  // 1. CSS: Futuristic Podcast Player + Eliminate Mobile Keyboard Gap in Composer
+  // 1. CSS: Eliminate Keyboard Gap + Futuristic Podcast Player
   const st = document.createElement("style");
   st.textContent = `
     #xf-x-composer {
       position: fixed !important;
-      left: 0 !important;
-      right: 0 !important;
-      top: 0 !important;
-      bottom: 0 !important;
+      inset: 0 !important;
+      width: 100% !important;
       height: 100% !important;
-      max-height: 100dvh !important;
+      background: #071219 !important;
       display: none;
       flex-direction: column;
       justify-content: space-between;
+      z-index: 3800 !important;
     }
     #xf-x-composer[style*="flex"] {
       display: flex !important;
@@ -46,19 +45,21 @@ window.addEventListener("DOMContentLoaded", () => {
   `;
   document.head.appendChild(st);
 
-  // Pin Composer Toolbar Flush Above Mobile Keyboard (Zero Gap)
-  function pinComposerAboveKeyboard() {
+  // Pin Composer Toolbar Flush Against Top of Mobile Keyboard (Zero White/Black Gap)
+  function syncComposerFlushToKeyboard() {
     const comp = $("xf-x-composer");
     if (!comp || comp.style.display !== "flex") return;
+    comp.style.top = "0px";
+    comp.style.height = "100%";
     const vv = window.visualViewport;
     if (vv) {
-      const kbHeight = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-      comp.style.paddingBottom = kbHeight + "px";
+      const bottomInset = Math.max(0, window.innerHeight - (vv.height + vv.offsetTop));
+      comp.style.paddingBottom = bottomInset + "px";
     }
   }
   if (window.visualViewport) {
-    window.visualViewport.addEventListener("resize", pinComposerAboveKeyboard);
-    window.visualViewport.addEventListener("scroll", pinComposerAboveKeyboard);
+    window.visualViewport.addEventListener("resize", syncComposerFlushToKeyboard);
+    window.visualViewport.addEventListener("scroll", syncComposerFlushToKeyboard);
   }
 
   // 2. Futuristic Podcast Audio Player
@@ -182,11 +183,11 @@ window.addEventListener("DOMContentLoaded", () => {
     document.querySelector('.glass-nav-btn[data-tab="status"]')?.click();
   }
 
-  // Inject Post Mode Dropdown ("📝 Ordinary Post ▾") right inside the "+" Composer Header
+  // Inject Post Mode Dropdown ("📝 Ordinary Post ▾") inside the "+" Composer Header
   function injectComposerModeDropdown() {
     const comp = $("xf-x-composer");
     if (!comp || comp.style.display !== "flex") return;
-    pinComposerAboveKeyboard();
+    syncComposerFlushToKeyboard();
 
     const topBar = comp.firstElementChild;
     const pubBtn = $("xc-publish");
@@ -215,12 +216,57 @@ window.addEventListener("DOMContentLoaded", () => {
 
     topBar.insertBefore(sel, pubBtn);
   }
-  setInterval(injectComposerModeDropdown, 250);
+  setInterval(injectComposerModeDropdown, 200);
 
-  // Reusable Visual Bottom Sheet for Mic (Audio Record/Upload) & VID (Embed Link / Upload Video)
+  // Interactive Bottom Sheet for Camera/Video, Mic Audio & Video Embeds
   const actionSheet = document.createElement("div");
-  actionSheet.style.cssText = "display:none;position:fixed;inset:0;z-index:4200;background:rgba(0,0,0,0.72);align-items:flex-end;justify-content:center;";
+  actionSheet.style.cssText = "display:none;position:fixed;inset:0;z-index:4200;background:rgba(0,0,0,0.75);align-items:flex-end;justify-content:center;";
   document.body.appendChild(actionSheet);
+
+  function openCameraAndVideoSheet() {
+    actionSheet.innerHTML = `
+      <div style="width:min(520px,100%);background:#0b1620;border-top-left-radius:24px;border-top-right-radius:24px;border-top:1px solid rgba(56,189,248,0.3);padding:20px 18px 28px;display:flex;flex-direction:column;gap:12px;color:#f1f5f9;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="font-size:16px;color:#38bdf8;">📷 Camera & Live Video</strong>
+          <button type="button" id="xcs-close" style="border:0;background:transparent;color:#fff;font-size:20px;cursor:pointer;">✕</button>
+        </div>
+        <button type="button" id="xcs-snap-btn" class="xf-glass-btn active" style="justify-content:center;padding:12px;">🤳 Take Selfie / Snap Photo</button>
+        <button type="button" id="xcs-rec-btn" class="xf-glass-btn" style="justify-content:center;padding:12px;">🎥 Record Live Video</button>
+        <input type="file" id="xcs-photo-inp" accept="image/*" capture="user" hidden>
+        <input type="file" id="xcs-video-inp" accept="video/*" capture="environment" hidden>
+      </div>
+    `;
+    actionSheet.style.display = "flex";
+    $("xcs-close").onclick = () => { actionSheet.style.display = "none"; };
+    $("xcs-snap-btn").onclick = () => $("xcs-photo-inp").click();
+    $("xcs-rec-btn").onclick = () => $("xcs-video-inp").click();
+
+    $("xcs-photo-inp").onchange = async e => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      $("xcs-snap-btn").textContent = "Uploading photo...";
+      try {
+        const url = await uploadMediaFileDirect(f);
+        actionSheet.style.display = "none";
+        await publishComposerMedia(url, "image");
+      } catch (err) {
+        alert("Photo upload failed: " + err.message);
+      }
+    };
+
+    $("xcs-video-inp").onchange = async e => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      $("xcs-rec-btn").textContent = "Uploading video...";
+      try {
+        const url = await uploadMediaFileDirect(f);
+        actionSheet.style.display = "none";
+        await publishComposerMedia(url, "video");
+      } catch (err) {
+        alert("Video upload failed: " + err.message);
+      }
+    };
+  }
 
   function openAudioRecorderSheet() {
     let mediaRec = null;
@@ -293,9 +339,7 @@ window.addEventListener("DOMContentLoaded", () => {
         $("xas-rec-btn").style.background = "#ef4444";
         timer = setInterval(() => {
           seconds++;
-          const m = String(Math.floor(seconds / 60)).padStart(2, "0");
-          const s = String(seconds % 60).padStart(2, "0");
-          $("xas-timer").textContent = `${m}:${s}`;
+          $("xas-timer").textContent = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
         }, 1000);
       } catch (err) {
         alert("Microphone access denied: " + err.message);
@@ -365,8 +409,12 @@ window.addEventListener("DOMContentLoaded", () => {
     };
   }
 
-  // Intercept Composer Toolbar Icons Cleanly
   document.addEventListener("click", e => {
+    if (e.target.closest("#xc-ic-cam")) {
+      e.stopImmediatePropagation();
+      openCameraAndVideoSheet();
+      return;
+    }
     if (e.target.closest("#xc-ic-voice")) {
       e.stopImmediatePropagation();
       openAudioRecorderSheet();
