@@ -63,7 +63,7 @@ window.addEventListener("DOMContentLoaded", () => {
   }
 
   // 2. Futuristic Podcast Audio Player
-  const WAVE_HEIGHTS =;
+    const WAVE_HEIGHTS = Array.from({ length: 28 }, (_, i) => 24 + ((i * 37) % 68));
 
   function createFuturisticPodcastPlayer(audioUrl) {
     const wrap = document.createElement("div");
