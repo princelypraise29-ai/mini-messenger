@@ -116,12 +116,9 @@
       renderBar();
       if (activeUid) {
         const injected = await ensureActiveSession(activeUid);
-        if (injected && !sessionStorage.getItem("sm_dev_reloaded")) {
-          sessionStorage.setItem("sm_dev_reloaded", "1");
+        if (injected) {
           window.location.reload();
-          return;
         }
-        sessionStorage.removeItem("sm_dev_reloaded");
       }
     } catch (_) {}
   }
