@@ -75,22 +75,28 @@ module.exports = function registerUniverseRoutes(app, supabaseAdmin, getAuthUser
   });
 
 
-  // Cloudinary Direct Video & Image Uploader
+  // Cloudinary Direct Video, Audio & Image Uploader
   app.post('/api/field-upload', fieldUpload.single('file'), async (req, res) => {
     try {
       const user = await getAuthUser(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized' });
       if (!req.file) return res.status(400).json({ error: 'No file received' });
 
+      const mime = req.file.mimetype || '';
+      const isMediaStream = mime.startsWith('video/') || mime.startsWith('audio/');
+
       const uploaded = await new Promise((resolve, reject) => {
         const stream = cloudinary.uploader.upload_stream(
-          { folder: 'super-messenger', resource_type: 'auto' },
+          {
+            folder: 'super-messenger',
+            resource_type: isMediaStream ? 'video' : 'image'
+          },
           (err, result) => (err ? reject(err) : resolve(result))
         );
         stream.end(req.file.buffer);
       });
 
-      res.json({ url: uploaded.secure_url });
+      res.json({ url: uploaded.secure_url, resource_type: isMediaStream ? 'video' : 'image' });
     } catch (err) {
       res.status(500).json({ error: err.message });
     }
