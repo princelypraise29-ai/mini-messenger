@@ -323,6 +323,153 @@ module.exports = function registerXEngineRoutes(app, supabaseAdmin, getAuthUser,
       res.status(500).json({ error: err.message });
     }
   });
+  // 8. Living Action Posts (Create, Join/Check-In & Read State)
+  app.post('/api/x/living-post', async (req, res) => {
+    try {
+      const user = await getAuthUser(req);
+      if (!user) return res.status(401).json({ error: 'Unauthorized' });
+      const actor = await getActorProfile(user);
+      const { content, action_type, title, subtitle, goal_target, currency_label } = req.body;
+      if (!content?.trim() || !title?.trim()) return res.status(400).json({ error: 'Content and card title required' });
+
+      const living_action = {
+        type: action_type || 'rsvp', // 'rsvp' | 'challenge' | 'support'
+        title: title.trim(),
+        subtitle: (subtitle || '').trim(),
+        goal_target: Number(goal_target || 0),
+        currency_label: (currency_label || '₦1,000 / $2').trim(),
+        count: 0
+      };
+
+      const { data: saved, error } = await supabaseAdmin
+        .from('field_posts')
+        .insert([{
+          author_id: user.id,
+          author_name: actor.display_name,
+          author_avatar: actor.avatar_url,
+          author_role: 'member',
+          scope: 'public_field',
+          media_type: 'living',
+          content: content.trim(),
+          tag: 'Living Post',
+          living_action,
+          views_count: 1
+        }])
+        .select()
+        .single();
+
+      if (error) return res.status(500).json({ error: error.message });
+      io.emit('field:global_post', saved);
+      res.json(saved);
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.get('/api/x/posts/:postId/living', async (req, res) => {
+    try {
+      const user = await getAuthUser(req);
+      if (!user) return res.status(401).json({ error: 'Unauthorized' });
+      const postId = req.params.postId;
+
+      const [postRes, partRes, notesRes] = await Promise.all([
+        supabaseAdmin.from('field_posts').select('living_action').eq('id', postId).single(),
+        supabaseAdmin.from('field_living_participants').select('*').eq('post_id', postId),
+        supabaseAdmin.from('field_context_notes').select('*').eq('post_id', postId).order('helpful_count', { ascending: false })
+      ]);
+
+      const participants = partRes.data || [];
+      const mine = participants.find((p) => p.user_id === user.id) || null;
+      res.json({
+        living_action: postRes.data?.living_action || null,
+        totalParticipants: participants.length,
+        recentNames: participants.slice(0, 4).map((p) => p.user_name),
+        myParticipation: mine,
+        contextNotes: notesRes.data || []
+      });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/x/posts/:postId/living/act', async (req, res) => {
+    try {
+      const user = await getAuthUser(req);
+      if (!user) return res.status(401).json({ error: 'Unauthorized' });
+      const actor = await getActorProfile(user);
+      const postId = req.params.postId;
+      const { action_type, amount_label } = req.body;
+
+      const { data: existing } = await supabaseAdmin
+        .from('field_living_participants')
+        .select('*')
+        .eq('post_id', postId)
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      if (existing && action_type === 'challenge') {
+        const nextDays = Number(existing.progress_count || 1) + 1;
+        await supabaseAdmin
+          .from('field_living_participants')
+          .update({ progress_count: nextDays })
+          .eq('post_id', postId)
+          .eq('user_id', user.id);
+      } else if (!existing) {
+        await supabaseAdmin.from('field_living_participants').insert([{
+          post_id: postId,
+          user_id: user.id,
+          user_name: actor.display_name,
+          action_type: action_type || 'rsvp',
+          progress_count: 1,
+          amount_label: amount_label || ''
+        }]);
+      }
+
+      const { count } = await supabaseAdmin
+        .from('field_living_participants')
+        .select('*', { count: 'exact', head: true })
+        .eq('post_id', postId);
+
+      const { data: postRow } = await supabaseAdmin.from('field_posts').select('living_action').eq('id', postId).single();
+      if (postRow?.living_action) {
+        const updated = { ...postRow.living_action, count: count || 1 };
+        await supabaseAdmin.from('field_posts').update({ living_action: updated }).eq('id', postId);
+        io.emit('x:living_updated', { postId, living_action: updated });
+      }
+      res.json({ ok: true, count: count || 1 });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // 9. Community Context Notes (Source Verification)
+  app.post('/api/x/posts/:postId/context', async (req, res) => {
+    try {
+      const user = await getAuthUser(req);
+      if (!user) return res.status(401).json({ error: 'Unauthorized' });
+      const actor = await getActorProfile(user);
+      const { note_text, source_url } = req.body;
+      if (!note_text?.trim()) return res.status(400).json({ error: 'Context note required' });
+
+      const { data, error } = await supabaseAdmin
+        .from('field_context_notes')
+        .insert([{
+          post_id: req.params.postId,
+          author_id: user.id,
+          author_name: actor.display_name,
+          note_text: note_text.trim(),
+          source_url: (source_url || '').trim(),
+          helpful_count: 1
+        }])
+        .select()
+        .single();
+
+      if (error) return res.status(500).json({ error: error.message });
+      res.json(data);
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
 
   // Expose helper so other routes can emit notifications
   app.locals.notifyXUser = notifyUser;
