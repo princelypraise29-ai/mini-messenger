@@ -62,6 +62,9 @@ app.get('/x-explore-notify.js', (req, res) => {
 app.get('/x-living-posts.js', (req, res) => {
   res.sendFile(__dirname + '/x-living-posts.js');
 });
+app.get('/x-media-studio.js', (req, res) => {
+  res.sendFile(__dirname + '/x-media-studio.js');
+});
 
 app.get('/dev-account-switcher.js', (req, res) => {
   res.sendFile(__dirname + '/dev-account-switcher.js');
