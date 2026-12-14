@@ -300,17 +300,4 @@ window.addEventListener("DOMContentLoaded", () => {
 
   window.openMultiThreadComposer = openMultiThreadComposer;
 
-  // Inject quick "Thread / Poll" trigger pill right next to the + FAB when Updates is active
-  const threadPill = document.createElement("button");
-  threadPill.type = "button";
-  threadPill.className = "xf-glass-btn active";
-  threadPill.style.cssText = "position:fixed;right:76px;bottom:96px;z-index:45;padding:9px 14px;font-size:12px;display:none;box-shadow:0 8px 22px rgba(0,0,0,0.35);";
-  threadPill.textContent = "📊 Poll / Thread";
-  threadPill.onclick = () => openMultiThreadComposer();
-  document.body.appendChild(threadPill);
-
-  setInterval(() => {
-    const isStatus = document.body.classList.contains("xf-status-active");
-    threadPill.style.display = isStatus ? "inline-flex" : "none";
-  }, 350);
 });
