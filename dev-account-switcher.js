@@ -99,7 +99,11 @@
   }
 
   async function bootSwitcher() {
-    if (!document.body.contains(bar)) document.body.appendChild(bar);
+        const profTarget = document.querySelector("#edit-profile-modal h2, #profile-modal h2, .modal-header h3") || document.body;
+    if (profTarget === document.body) {
+      bar.style.cssText = "position:fixed;bottom:14px;left:14px;z-index:4200;display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:rgba(10,20,28,0.92);border:1px solid rgba(255,255,255,0.18);color:#f1f5f9;font-size:11.5px;font-weight:700;";
+    }
+    if (!profTarget.contains(bar)) profTarget.appendChild(bar);
     try {
       const res = await origFetch("/api/dev/accounts");
       accountsList = await res.json();
