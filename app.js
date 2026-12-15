@@ -65,6 +65,10 @@ app.get('/x-living-posts.js', (req, res) => {
 app.get('/composer-media-tools.js', (req, res) => {
   res.sendFile(__dirname + '/composer-media-tools.js');
 });
+app.get('/podcast-player.js', (req, res) => {
+  res.sendFile(__dirname + '/podcast-player.js');
+});
+
 app.get('/x-media-studio.js', (req, res) => {
   res.sendFile(__dirname + '/x-media-studio.js');
 });
