@@ -14,20 +14,25 @@
     return origFetch(input, init);
   };
 
-  function revealMainApp() {
-    // Hide login overlay if present
-    ["auth-screen", "login-screen", "auth-modal", "auth-overlay"].forEach(id => {
+    function revealMainApp() {
+    // Hide login & app lock screens if present
+    ["auth-screen", "login-screen", "auth-modal", "auth-overlay", "app-lock-screen"].forEach(id => {
       const el = document.getElementById(id);
-      if (el) el.style.display = "none";
+      if (el) el.style.setProperty("display", "none", "important");
     });
 
-    // Explicitly reveal the main app shell and active view
-    const shell = document.getElementById("app-shell") || document.getElementById("main-app");
-    if (shell) {
-      shell.style.display = "flex";
-      shell.style.visibility = "visible";
-      shell.style.opacity = "1";
+    // Reveal the main app shell (first visible container after #app-lock-screen)
+    const lockEl = document.getElementById("app-lock-screen");
+    const mainCandidate = document.getElementById("app-shell") || document.getElementById("main-app") || lockEl?.nextElementSibling;
+    if (mainCandidate && mainCandidate.tagName !== "SCRIPT") {
+      mainCandidate.hidden = false;
+      mainCandidate.style.removeProperty("display");
+      if (getComputedStyle(mainCandidate).display === "none") {
+        mainCandidate.style.display = "flex";
+      }
     }
+  }
+
 
     const inbox = document.getElementById("view-inbox") || document.getElementById("tab-panel-chat");
     if (inbox && !document.querySelector(".tab-panel[style*='block'], .tab-panel[style*='flex']")) {
