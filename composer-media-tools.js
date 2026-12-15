@@ -1,11 +1,8 @@
 (() => {
   const $ = id => document.getElementById(id);
 
-  // Clean multipart upload to /api/field-upload (preserves FormData boundary & auth header)
+    // Clean multipart upload using the battle-tested /api/upload Cloudinary route
   async function uploadComposerMediaFile(file) {
-    const fd = new FormData();
-    fd.append("file", file, file.name || `media-${Date.now()}`);
-
     const headers = {};
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
@@ -17,11 +14,15 @@
       }
     }
 
-    const res = await fetch("/api/field-upload", { method: "POST", headers, body: fd });
+    const fd = new FormData();
+    fd.append("media", file, file.name || `media-${Date.now()}.webm`);
+
+    const res = await fetch("/api/upload", { method: "POST", headers, body: fd });
     const data = await res.json();
     if (!res.ok || !data.url) throw new Error(data.error || "Upload failed");
     return data.url;
   }
+
 
   // Publish post with captured/uploaded/embedded media + composer caption
   async function publishFromComposerTools(url, mediaType) {
