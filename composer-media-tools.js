@@ -25,8 +25,8 @@
 
 
   // Publish post with captured/uploaded/embedded media + composer caption
-  async function publishFromComposerTools(url, mediaType) {
-    const caption = $("xc-text")?.value?.trim() || "";
+    async function publishFromComposerTools(url, mediaType, overrideContent = "") {
+    const caption = overrideContent || $("xc-text")?.value?.trim() || "";
     await window.api("/api/field-posts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -43,6 +43,7 @@
     if (comp) comp.style.display = "none";
     document.querySelector('.glass-nav-btn[data-tab="status"]')?.click();
   }
+
 
   // Dedicated Bottom Sheet for Composer Media Tools
   const sheet = document.createElement("div");
