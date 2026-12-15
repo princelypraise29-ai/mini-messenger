@@ -203,9 +203,11 @@
   }
 
   // Extract Episode Headline & Show Notes from post text so it renders cleanly inside the Podcast Card
-  function extractEpisodeContext(container) {
-    const mainCol = container.querySelector(".xf-post-main") || container;
-    const textEl = Array.from(mainCol.children).find(el => el.style?.whiteSpace === "pre-wrap");
+   function extractEpisodeContext(container) {
+    const scope = container.querySelector(".xf-post-main") || container;
+    const textEl = Array.from(scope.querySelectorAll("div")).find(el =>
+      el.style?.whiteSpace === "pre-wrap" && !el.closest(".xpod-card")
+    );
     if (!textEl) return { headline: "", description: "" };
 
     const raw = textEl.textContent.trim();
