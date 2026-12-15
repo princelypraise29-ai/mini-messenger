@@ -14,16 +14,40 @@
     return origFetch(input, init);
   };
 
-  async function ensureActiveSession(uid) {
+  function revealMainApp() {
+    // Hide login overlay if present
+    ["auth-screen", "login-screen", "auth-modal", "auth-overlay"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = "none";
+    });
+
+    // Explicitly reveal the main app shell and active view
+    const shell = document.getElementById("app-shell") || document.getElementById("main-app");
+    if (shell) {
+      shell.style.display = "flex";
+      shell.style.visibility = "visible";
+      shell.style.opacity = "1";
+    }
+
+    const inbox = document.getElementById("view-inbox") || document.getElementById("tab-panel-chat");
+    if (inbox && !document.querySelector(".tab-panel[style*='block'], .tab-panel[style*='flex']")) {
+      inbox.style.display = "block";
+    }
+  }
+
+  async function syncSessionOnce(uid) {
     try {
       const cfgRes = await origFetch("/api/config");
       const cfg = await cfgRes.json();
       const projectRef = (cfg.supabaseUrl || "").replace(/^https?:\/\//, "").split(".")[0];
-      const sbKey = `sb-${projectRef}-auth-token`;
+      if (!projectRef) return false;
 
+      const sbKey = `sb-${projectRef}-auth-token`;
       try {
         const existing = JSON.parse(localStorage.getItem(sbKey) || "null");
-        if (existing?.user?.id === uid && existing?.access_token) return false;
+        if (existing?.user?.id === uid && existing?.access_token) {
+          return false; // Already active
+        }
       } catch (_) {}
 
       const swRes = await origFetch("/api/dev/accounts/switch", {
@@ -32,7 +56,7 @@
         body: JSON.stringify({ userId: uid })
       });
       const sw = await swRes.json();
-      if (sw?.session && projectRef) {
+      if (sw?.session) {
         localStorage.setItem(sbKey, JSON.stringify(sw.session));
         return true;
       }
@@ -40,6 +64,7 @@
     return false;
   }
 
+  // Profile-Mounted Account Switcher Bar
   const bar = document.createElement("div");
   bar.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;border-radius:14px;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.35);color:#f1f5f9;font-size:12.5px;font-weight:750;margin:10px 0;";
 
@@ -60,7 +85,8 @@
         activeUid = sel.value;
         localStorage.setItem(STORAGE_KEY, activeUid);
         localStorage.removeItem("sm_xf_cache");
-        await ensureActiveSession(activeUid);
+        sessionStorage.removeItem("sm_session_synced");
+        await syncSessionOnce(activeUid);
         window.location.reload();
       };
     }
@@ -80,7 +106,8 @@
           activeUid = created.id;
           localStorage.setItem(STORAGE_KEY, activeUid);
           localStorage.removeItem("sm_xf_cache");
-          await ensureActiveSession(activeUid);
+          sessionStorage.removeItem("sm_session_synced");
+          await syncSessionOnce(activeUid);
           window.location.reload();
         }
       };
@@ -105,7 +132,7 @@
     }
   }
 
-  async function bootSwitcher() {
+  async function init() {
     try {
       const res = await origFetch("/api/dev/accounts");
       accountsList = await res.json();
@@ -114,20 +141,30 @@
         localStorage.setItem(STORAGE_KEY, activeUid);
       }
       renderBar();
+
       if (activeUid) {
-        const injected = await ensureActiveSession(activeUid);
-        if (injected) {
+        const updated = await syncSessionOnce(activeUid);
+        if (updated && !sessionStorage.getItem("sm_session_synced")) {
+          sessionStorage.setItem("sm_session_synced", "1");
           window.location.reload();
+          return;
         }
       }
-    } catch (_) {}
+
+      revealMainApp();
+      if (typeof window.boot === "function") {
+        window.boot();
+      }
+    } catch (_) {
+      revealMainApp();
+    }
   }
 
-  setInterval(mountSwitcherInProfile, 500);
+  setInterval(mountSwitcherInProfile, 600);
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", bootSwitcher);
+    document.addEventListener("DOMContentLoaded", init);
   } else {
-    bootSwitcher();
+    init();
   }
 })();
