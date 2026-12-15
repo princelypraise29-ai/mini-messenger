@@ -142,7 +142,7 @@
 
     return wrap;
   }
-  function upgradeFeedAudioPosts() {
+   function upgradeFeedAudioPosts() {
     document.querySelectorAll("#xf-feed-list .xf-post, #xt-thread-modal").forEach(container => {
       // 1. Upgrade any raw <audio> tags not yet inside .xpod-card
       container.querySelectorAll("audio").forEach(aud => {
@@ -153,7 +153,7 @@
         holder.replaceWith(buildPodcastCard(src));
       });
 
-      // 2. Upgrade <video> or broken <img> tags pointing to audio files (.mp3, .wav, .ogg, .m4a, audio .webm)
+      // 2. Upgrade <video> tags that are audio streams
       container.querySelectorAll("video").forEach(vid => {
         const src = vid.src || "";
         const isAudioExt = /\.(mp3|wav|ogg|m4a)(\?|$)/i.test(src);
@@ -164,14 +164,18 @@
         }
       });
 
+      // 3. Upgrade <img> tags created when media_type="audio" fell through to <img> (including Cloudinary .webm / /video/upload/)
       container.querySelectorAll("img").forEach(img => {
+        if (img.classList.contains("xf-post-av") || img.width <= 36) return;
         const src = img.src || "";
-        if (/\.(mp3|wav|ogg|m4a)(\?|$)/i.test(src)) {
+        const isAudioSrc = /\.(mp3|wav|ogg|m4a|webm)(\?|$)/i.test(src) || (src.includes("/video/upload/") && img.naturalWidth === 0 && img.complete);
+        if (isAudioSrc) {
           img.replaceWith(buildPodcastCard(src));
         }
       });
     });
   }
 
-  setInterval(upgradeFeedAudioPosts, 500);
+  setInterval(upgradeFeedAudioPosts, 300);
 })();
+
