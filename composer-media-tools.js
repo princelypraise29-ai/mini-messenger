@@ -104,6 +104,7 @@
     };
   }
   // 2. Live Mic Recorder & Audio Uploader Sheet (#xc-ic-voice)
+   // 2. Next-Gen Podcast Episode Studio (#xc-ic-voice)
   function openMicAudioSheet() {
     let recorder = null;
     let stream = null;
@@ -118,16 +119,29 @@
       closeSheet();
     }
 
+    function buildEpisodeText() {
+      const h = $("cmt-pod-headline")?.value?.trim() || "";
+      const d = $("cmt-pod-desc")?.value?.trim() || "";
+      if (h && d) return `🎙️ ${h}\n${d}`;
+      if (h) return `🎙️ ${h}`;
+      return d || $("xc-text")?.value?.trim() || "";
+    }
+
     sheet.innerHTML = `
-      <div style="width:min(520px,100%);background:#0b1620;border-top-left-radius:24px;border-top-right-radius:24px;border-top:1px solid rgba(56,189,248,0.3);padding:20px 18px 28px;display:flex;flex-direction:column;gap:14px;color:#f1f5f9;">
+      <div style="width:min(520px,100%);background:linear-gradient(165deg,#09131d,#111024);border-top-left-radius:26px;border-top-right-radius:26px;border-top:1px solid rgba(56,189,248,0.35);padding:20px 18px 28px;display:flex;flex-direction:column;gap:13px;color:#f1f5f9;box-shadow:0 -20px 50px rgba(0,0,0,0.65);">
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <strong style="font-size:16px;color:#38bdf8;">🎙️ Voice & Audio Studio</strong>
+          <strong style="font-size:16px;background:linear-gradient(90deg,#38bdf8,#a855f7);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">🎙️ Publish Podcast Episode</strong>
           <button type="button" id="cmt-close" style="border:0;background:transparent;color:#fff;font-size:20px;cursor:pointer;">✕</button>
         </div>
-        <div id="cmt-aud-timer" style="text-align:center;font-size:28px;font-weight:850;font-variant-numeric:tabular-nums;">00:00</div>
+
+        <input id="cmt-pod-headline" class="field-input" placeholder="Episode Headline (e.g., Why African Tech Is Winning in 2026)" style="background:rgba(255,255,255,0.07);color:#fff;font-weight:750;border-color:rgba(56,189,248,0.28);">
+        <textarea id="cmt-pod-desc" rows="2" placeholder="Add context or show notes so listeners know what this episode covers..." style="width:100%;background:rgba(255,255,255,0.05);border:1px solid rgba(148,163,184,0.22);border-radius:13px;padding:10px 12px;color:#fff;font-size:13.5px;outline:none;resize:none;"></textarea>
+
+        <div id="cmt-aud-timer" style="text-align:center;font-size:30px;font-weight:900;letter-spacing:1px;font-variant-numeric:tabular-nums;color:#38bdf8;">00:00</div>
+
         <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
-          <button type="button" id="cmt-aud-rec" class="xf-glass-btn active" style="padding:10px 18px;">● Start Recording</button>
-          <button type="button" id="cmt-aud-post" class="xf-glass-btn active" style="display:none;background:#10b981;border-color:#10b981;padding:10px 18px;">Post Audio ➤</button>
+          <button type="button" id="cmt-aud-rec" class="xf-glass-btn active" style="padding:10px 18px;">● Record Voice</button>
+          <button type="button" id="cmt-aud-post" class="xf-glass-btn active" style="display:none;background:linear-gradient(135deg,#10b981,#059669);border:0;padding:10px 18px;">Publish Episode ➤</button>
           <button type="button" id="cmt-aud-up" class="xf-glass-btn" style="padding:10px 18px;">🎵 Upload Audio File</button>
           <input type="file" id="cmt-aud-inp" accept="audio/*" hidden>
         </div>
@@ -140,11 +154,12 @@
     $("cmt-aud-inp").onchange = async e => {
       const f = e.target.files?.[0];
       if (!f) return;
+      const epText = buildEpisodeText();
       $("cmt-aud-up").textContent = "Uploading...";
       try {
         const url = await uploadComposerMediaFile(f);
         stopAndClose();
-        await publishFromComposerTools(url, "audio");
+        await publishFromComposerTools(url, "audio", epText);
       } catch (err) {
         alert("Audio upload failed: " + err.message);
         $("cmt-aud-up").textContent = "🎵 Upload Audio File";
@@ -172,7 +187,7 @@
           $("cmt-aud-post").style.display = "inline-flex";
         };
         recorder.start();
-        $("cmt-aud-rec").textContent = "⏹ Stop Recording";
+        $("cmt-aud-rec").textContent = "⏹ Stop";
         $("cmt-aud-rec").style.background = "#ef4444";
         timer = setInterval(() => {
           seconds++;
@@ -185,16 +200,17 @@
 
     $("cmt-aud-post").onclick = async () => {
       if (!recordedBlob) return;
+      const epText = buildEpisodeText();
       $("cmt-aud-post").disabled = true;
-      $("cmt-aud-post").textContent = "Uploading...";
+      $("cmt-aud-post").textContent = "Publishing...";
       try {
-        const url = await uploadComposerMediaFile(new File([recordedBlob], `voice-${Date.now()}.webm`, { type: recordedBlob.type }));
+        const url = await uploadComposerMediaFile(new File([recordedBlob], `podcast-${Date.now()}.webm`, { type: recordedBlob.type }));
         stopAndClose();
-        await publishFromComposerTools(url, "audio");
+        await publishFromComposerTools(url, "audio", epText);
       } catch (err) {
         alert("Upload failed: " + err.message);
         $("cmt-aud-post").disabled = false;
-        $("cmt-aud-post").textContent = "Post Audio ➤";
+        $("cmt-aud-post").textContent = "Publish Episode ➤";
       }
     };
   }
