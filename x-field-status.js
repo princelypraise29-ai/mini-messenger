@@ -1168,16 +1168,15 @@ const FALLBACK_AV = "data:image/svg+xml;utf8," + encodeURIComponent(
   xComp.style.cssText = "display:none;position:fixed;left:0;right:0;top:0;height:100dvh;z-index:3800;background:#071219;color:#f1f5f9;flex-direction:column;";
   document.body.appendChild(xComp);
 
-     function syncComposerToKeyboard() {
-    if (xComp.style.display !== "flex") return;
-    xComp.style.top = "0px";
-    xComp.style.height = "100%";
-    const vv = window.visualViewport;
-    if (vv) {
-      const kbGap = Math.max(0, window.innerHeight - (vv.height + vv.offsetTop));
-      xComp.style.paddingBottom = kbGap + "px";
-    }
+    function syncComposerToKeyboard() {
+  if (xComp.style.display !== "flex") return;
+  const vv = window.visualViewport;
+  if (vv) {
+    xComp.style.height = vv.height + "px";
+    xComp.style.top = vv.offsetTop + "px";
   }
+}
+
 
 
   if (window.visualViewport) {
