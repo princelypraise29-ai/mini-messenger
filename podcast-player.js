@@ -206,6 +206,18 @@
         window.openXThreadDetail(postId);
       }
     };
+    wrap.addEventListener("click", e => {
+      if (e.target.closest("button, .xpod-wave")) return;
+      e.stopPropagation();
+      const postCard = wrap.closest("[data-post-id]") || wrap.closest(".xf-post");
+      const postId = postCard?.dataset?.postId;
+      if (!postId) return;
+      if (typeof window.openXThreadDetail === "function") {
+        window.openXThreadDetail(postId);
+      } else {
+        postCard.querySelector("[data-x-com]")?.click();
+      }
+    });
 
     return wrap;
   }
