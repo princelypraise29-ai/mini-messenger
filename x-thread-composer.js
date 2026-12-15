@@ -62,6 +62,28 @@ window.addEventListener("DOMContentLoaded", () => {
                 <span><b id="xt-bm-cnt">${post.bookmarks_count || 0}</b> Bookmarks</span>
               </div>
 
+        const repliesHtml = replies.length
+          ? replies.map((r, idx) => `
+              <div style="display:flex;gap:11px;padding:12px 16px;border-bottom:1px solid rgba(148,163,184,0.12);position:relative;">
+                <div style="display:flex;flex-direction:column;align-items:center;width:36px;flex-shrink:0;">
+                  <img src="${FALLBACK_AV}" style="width:36px;height:36px;border-radius:50%;object-fit:cover;">
+                  ${idx < replies.length - 1 ? `<div style="width:2px;flex:1;background:rgba(148,163,184,0.25);margin-top:4px;"></div>` : ""}
+                </div>
+                <div style="flex:1;min-width:0;">
+                  <div style="display:flex;align-items:center;gap:6px;font-size:13px;">
+                    <strong>${r.author_name || "Member"}</strong>
+                    <span style="opacity:0.6;font-size:11.5px;">· ${new Date(r.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                  </div>
+                  <div style="font-size:14px;line-height:1.45;margin-top:4px;white-space:pre-wrap;">${r.content}</div>
+                  <div style="display:flex;gap:14px;margin-top:6px;font-size:12px;opacity:0.75;">
+                    <button type="button" data-c-reply="${r.author_name || "Member"}" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:0;">💬 Reply</button>
+                    <button type="button" data-c-like="${r.id}" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:0;">♡ Like</button>
+                  </div>
+                </div>
+              </div>
+            `).join("")
+          : `<div style="text-align:center;padding:34px 20px;opacity:0.65;font-size:13px;">No replies yet. Start the conversation below.</div>`;
+
               <div style="display:flex;align-items:center;justify-content:space-around;padding:6px 0;border-bottom:1px solid rgba(148,163,184,0.12);">
                 <button type="button" id="xt-act-reply" class="xf-x-act" title="Reply">💬 <span>Reply</span></button>
                 <button type="button" id="xt-act-repost" class="xf-x-act" title="Repost or Quote">🔁 <span>Repost / Quote</span></button>
@@ -106,11 +128,19 @@ window.addEventListener("DOMContentLoaded", () => {
                 ${new Date(post.created_at).toLocaleString([], { hour: "2-digit", minute: "2-digit", month: "short", day: "numeric", year: "numeric" })} · <b>${post.views_count || 1}</b> Views
               </div>
 
-              <div style="display:flex;gap:18px;padding:10px 0;border-top:1px solid rgba(148,163,184,0.12);border-bottom:1px solid rgba(148,163,184,0.12);font-size:13px;">
+                          <div style="display:flex;gap:18px;padding:10px 0;border-top:1px solid rgba(148,163,184,0.12);border-bottom:1px solid rgba(148,163,184,0.12);font-size:13px;">
                 <span><b>${replies.length}</b> Replies</span>
                 <span><b>${post.reposts_count || 0}</b> Reposts</span>
                 <span><b>${post.sparks_count || 0}</b> Likes</span>
                 <span><b>${post.bookmarks_count || 0}</b> Bookmarks</span>
+              </div>
+
+              <div style="display:flex;align-items:center;justify-content:space-around;padding:8px 0;border-bottom:1px solid rgba(148,163,184,0.14);">
+                <button type="button" id="xt-act-reply" class="xf-x-act" style="font-size:13px;gap:6px;">💬 <span>Reply</span></button>
+                <button type="button" id="xt-act-repost" class="xf-x-act" style="font-size:13px;gap:6px;">🔁 <span>Repost / Quote</span></button>
+                <button type="button" id="xt-act-like" class="xf-x-act" style="font-size:13px;gap:6px;">♡ <span>Like</span></button>
+                <button type="button" id="xt-act-bm" class="xf-x-act" style="font-size:13px;gap:6px;color:${isBookmarked ? "#38bdf8" : "inherit"};">🔖 <span>${isBookmarked ? "Saved" : "Save"}</span></button>
+                <button type="button" id="xt-act-share" class="xf-x-act" style="font-size:13px;gap:6px;">↗ <span>Share</span></button>
               </div>
             </div>
 
@@ -132,6 +162,63 @@ window.addEventListener("DOMContentLoaded", () => {
           post.bookmarks_count = res.bookmarks_count;
           drawThread();
         };
+                $("xt-act-reply").onclick = () => { $("xt-reply-inp")?.focus(); };
+
+        $("xt-act-repost").onclick = async () => {
+          const choice = prompt("1 = Repost immediately\n2 = Quote with your comment");
+          if (choice === "1") {
+            const res = await window.api(`/api/field-posts/${post.id}/engage`, {
+              method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "repost" })
+            });
+            post.reposts_count = res.reposts_count ?? (Number(post.reposts_count || 0) + 1);
+            drawThread();
+          } else if (choice === "2") {
+            const q = prompt("Add your quote comment:");
+            if (!q?.trim()) return;
+            await window.api("/api/field-posts", {
+              method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ scope: "public_field", media_type: "text", repost_of_id: post.id, content: q.trim() })
+            });
+            alert("Quote post published!");
+          }
+        };
+
+        $("xt-act-like").onclick = async () => {
+          const res = await window.api(`/api/field-posts/${post.id}/engage`, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "like" })
+          });
+          post.sparks_count = res.sparks_count ?? (Number(post.sparks_count || 0) + 1);
+          drawThread();
+        };
+
+        $("xt-act-bm").onclick = () => $("xt-bm-btn").click();
+
+        $("xt-act-share").onclick = async () => {
+          const shareUrl = `${location.origin}/?post=${post.id}`;
+          if (navigator.share) {
+            await navigator.share({ title: post.author_name || "Super Messenger", text: post.content || "", url: shareUrl }).catch(() => {});
+          } else {
+            navigator.clipboard?.writeText(shareUrl);
+            alert("Post link copied!");
+          }
+        };
+
+        threadModal.querySelectorAll("[data-c-reply]").forEach(btn => {
+          btn.onclick = () => {
+            const inp = $("xt-reply-inp");
+            if (!inp) return;
+            inp.value = `@${btn.dataset.cReply.toLowerCase().replace(/\s+/g, "")} `;
+            inp.focus();
+          };
+        });
+
+        threadModal.querySelectorAll("[data-c-like]").forEach(btn => {
+          btn.onclick = () => {
+            btn.style.color = "#f43f5e";
+            btn.textContent = "❤️ Liked";
+          };
+        });
+
         $("xt-act-reply").onclick = () => {
           const inp = $("xt-reply-inp");
           if (inp) inp.focus();
