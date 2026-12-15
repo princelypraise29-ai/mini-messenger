@@ -283,4 +283,39 @@
       openVideoEmbedUploadSheet();
     }
   }, true);
+    // Inject Post Mode Dropdown ("📝 Ordinary Post ▾") inside the "+" Composer Header
+  function injectComposerModeSwitch() {
+    const comp = $("xf-x-composer");
+    if (!comp || comp.style.display !== "flex") return;
+
+    const topBar = comp.firstElementChild;
+    const pubBtn = $("xc-publish");
+    if (!topBar || !pubBtn || $("cmt-mode-dropdown")) return;
+
+    const sel = document.createElement("select");
+    sel.id = "cmt-mode-dropdown";
+    sel.style.cssText = "background:rgba(56,189,248,0.14);color:#38bdf8;border:1px solid rgba(56,189,248,0.35);border-radius:999px;padding:6px 12px;font-size:12px;font-weight:800;outline:none;cursor:pointer;";
+    sel.innerHTML = `
+      <option value="ordinary" style="background:#0d171f;color:#fff;">📝 Ordinary Post ▾</option>
+      <option value="living" style="background:#0d171f;color:#fff;">⚡ Living Post (RSVP / Challenge)</option>
+      <option value="poll" style="background:#0d171f;color:#fff;">📊 Live Poll</option>
+      <option value="thread" style="background:#0d171f;color:#fff;">🧵 Multi-Post Thread</option>
+    `;
+
+    sel.onchange = () => {
+      const mode = sel.value;
+      if (mode === "ordinary") return;
+      sel.value = "ordinary";
+      comp.style.display = "none";
+      if (mode === "living" && typeof window.openLivingPostStudio === "function") {
+        window.openLivingPostStudio();
+      } else if ((mode === "poll" || mode === "thread") && typeof window.openMultiThreadComposer === "function") {
+        window.openMultiThreadComposer();
+      }
+    };
+
+    topBar.insertBefore(sel, pubBtn);
+  }
+
+  setInterval(injectComposerModeSwitch, 250);
 })();
