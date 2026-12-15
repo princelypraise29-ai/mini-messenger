@@ -3,6 +3,7 @@
   st.textContent = `
     .xpod-card {
       position: relative; overflow: hidden;
+      width: 100%; box-sizing: border-box; cursor: pointer;
       margin-top: 8px; padding: 16px 18px; border-radius: 22px;
       background: radial-gradient(circle at 12% 15%, rgba(56, 189, 248, 0.16), transparent 48%),
                   radial-gradient(circle at 88% 85%, rgba(168, 85, 247, 0.16), transparent 52%),
@@ -197,6 +198,13 @@
       speedIdx = (speedIdx + 1) % speeds.length;
       audio.playbackRate = speeds[speedIdx];
       speedBtn.textContent = speeds[speedIdx].toFixed(speedIdx === 1 ? 2 : 1) + "x";
+    };
+    wrap.onclick = e => {
+      if (e.target.closest("button, .xpod-wave")) return;
+      const postId = wrap.closest(".xf-post")?.dataset?.postId;
+      if (postId && typeof window.openXThreadDetail === "function") {
+        window.openXThreadDetail(postId);
+      }
     };
 
     return wrap;
