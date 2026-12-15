@@ -1,0 +1,268 @@
+(() => {
+  const $ = id => document.getElementById(id);
+
+  // Clean multipart upload to /api/field-upload (preserves FormData boundary & auth header)
+  async function uploadComposerMediaFile(file) {
+    const fd = new FormData();
+    fd.append("file", file, file.name || `media-${Date.now()}`);
+
+    const headers = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith("sb-") && k.endsWith("-auth-token")) {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(k));
+          if (parsed?.access_token) headers["Authorization"] = `Bearer ${parsed.access_token}`;
+        } catch (_) {}
+      }
+    }
+
+    const res = await fetch("/api/field-upload", { method: "POST", headers, body: fd });
+    const data = await res.json();
+    if (!res.ok || !data.url) throw new Error(data.error || "Upload failed");
+    return data.url;
+  }
+
+  // Publish post with captured/uploaded/embedded media + composer caption
+  async function publishFromComposerTools(url, mediaType) {
+    const caption = $("xc-text")?.value?.trim() || "";
+    await window.api("/api/field-posts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        scope: "public_field",
+        media_type: mediaType,
+        media_url: url,
+        media_urls: [url],
+        content: caption
+      })
+    });
+
+    const comp = $("xf-x-composer");
+    if (comp) comp.style.display = "none";
+    document.querySelector('.glass-nav-btn[data-tab="status"]')?.click();
+  }
+
+  // Dedicated Bottom Sheet for Composer Media Tools
+  const sheet = document.createElement("div");
+  sheet.id = "cmt-action-sheet";
+  sheet.style.cssText = "display:none;position:fixed;inset:0;z-index:4100;background:rgba(0,0,0,0.75);align-items:flex-end;justify-content:center;";
+  document.body.appendChild(sheet);
+
+  function closeSheet() {
+    sheet.style.display = "none";
+    sheet.innerHTML = "";
+  }
+
+  // 1. Unified Camera & Live Video Sheet (#xc-ic-cam)
+  function openCameraVideoSheet() {
+    sheet.innerHTML = `
+      <div style="width:min(520px,100%);background:#0b1620;border-top-left-radius:24px;border-top-right-radius:24px;border-top:1px solid rgba(56,189,248,0.3);padding:20px 18px 28px;display:flex;flex-direction:column;gap:12px;color:#f1f5f9;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="font-size:16px;color:#38bdf8;">📷 Camera & Live Video</strong>
+          <button type="button" id="cmt-close" style="border:0;background:transparent;color:#fff;font-size:20px;cursor:pointer;">✕</button>
+        </div>
+        <button type="button" id="cmt-selfie-btn" class="xf-glass-btn active" style="justify-content:center;padding:12px;">🤳 Take Selfie / Snap Photo</button>
+        <button type="button" id="cmt-vidrec-btn" class="xf-glass-btn" style="justify-content:center;padding:12px;">🎥 Record Live Video</button>
+        <input type="file" id="cmt-photo-inp" accept="image/*" capture="user" hidden>
+        <input type="file" id="cmt-video-inp" accept="video/*" capture="environment" hidden>
+      </div>
+    `;
+    sheet.style.display = "flex";
+    $("cmt-close").onclick = closeSheet;
+    $("cmt-selfie-btn").onclick = () => $("cmt-photo-inp").click();
+    $("cmt-vidrec-btn").onclick = () => $("cmt-video-inp").click();
+
+    $("cmt-photo-inp").onchange = async e => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      $("cmt-selfie-btn").textContent = "Uploading photo...";
+      try {
+        const url = await uploadComposerMediaFile(f);
+        closeSheet();
+        await publishFromComposerTools(url, "image");
+      } catch (err) {
+        alert("Photo upload failed: " + err.message);
+        $("cmt-selfie-btn").textContent = "🤳 Take Selfie / Snap Photo";
+      }
+    };
+
+    $("cmt-video-inp").onchange = async e => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      $("cmt-vidrec-btn").textContent = "Uploading video...";
+      try {
+        const url = await uploadComposerMediaFile(f);
+        closeSheet();
+        await publishFromComposerTools(url, "video");
+      } catch (err) {
+        alert("Video upload failed: " + err.message);
+        $("cmt-vidrec-btn").textContent = "🎥 Record Live Video";
+      }
+    };
+  }
+  // 2. Live Mic Recorder & Audio Uploader Sheet (#xc-ic-voice)
+  function openMicAudioSheet() {
+    let recorder = null;
+    let stream = null;
+    let chunks = [];
+    let seconds = 0;
+    let timer = null;
+    let recordedBlob = null;
+
+    function stopAndClose() {
+      clearInterval(timer);
+      if (stream) stream.getTracks().forEach(t => t.stop());
+      closeSheet();
+    }
+
+    sheet.innerHTML = `
+      <div style="width:min(520px,100%);background:#0b1620;border-top-left-radius:24px;border-top-right-radius:24px;border-top:1px solid rgba(56,189,248,0.3);padding:20px 18px 28px;display:flex;flex-direction:column;gap:14px;color:#f1f5f9;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="font-size:16px;color:#38bdf8;">🎙️ Voice & Audio Studio</strong>
+          <button type="button" id="cmt-close" style="border:0;background:transparent;color:#fff;font-size:20px;cursor:pointer;">✕</button>
+        </div>
+        <div id="cmt-aud-timer" style="text-align:center;font-size:28px;font-weight:850;font-variant-numeric:tabular-nums;">00:00</div>
+        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+          <button type="button" id="cmt-aud-rec" class="xf-glass-btn active" style="padding:10px 18px;">● Start Recording</button>
+          <button type="button" id="cmt-aud-post" class="xf-glass-btn active" style="display:none;background:#10b981;border-color:#10b981;padding:10px 18px;">Post Audio ➤</button>
+          <button type="button" id="cmt-aud-up" class="xf-glass-btn" style="padding:10px 18px;">🎵 Upload Audio File</button>
+          <input type="file" id="cmt-aud-inp" accept="audio/*" hidden>
+        </div>
+      </div>
+    `;
+    sheet.style.display = "flex";
+    $("cmt-close").onclick = stopAndClose;
+    $("cmt-aud-up").onclick = () => $("cmt-aud-inp").click();
+
+    $("cmt-aud-inp").onchange = async e => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      $("cmt-aud-up").textContent = "Uploading...";
+      try {
+        const url = await uploadComposerMediaFile(f);
+        stopAndClose();
+        await publishFromComposerTools(url, "audio");
+      } catch (err) {
+        alert("Audio upload failed: " + err.message);
+        $("cmt-aud-up").textContent = "🎵 Upload Audio File";
+      }
+    };
+
+    $("cmt-aud-rec").onclick = async () => {
+      if (recorder && recorder.state === "recording") {
+        recorder.stop();
+        return;
+      }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        chunks = [];
+        seconds = 0;
+        const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find(m => MediaRecorder.isTypeSupported(m)) || "";
+        recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+        recorder.ondataavailable = ev => { if (ev.data.size) chunks.push(ev.data); };
+        recorder.onstop = () => {
+          clearInterval(timer);
+          if (stream) stream.getTracks().forEach(t => t.stop());
+          recordedBlob = new Blob(chunks, { type: mime || "audio/webm" });
+          $("cmt-aud-rec").textContent = "🔄 Re-record";
+          $("cmt-aud-rec").style.background = "";
+          $("cmt-aud-post").style.display = "inline-flex";
+        };
+        recorder.start();
+        $("cmt-aud-rec").textContent = "⏹ Stop Recording";
+        $("cmt-aud-rec").style.background = "#ef4444";
+        timer = setInterval(() => {
+          seconds++;
+          $("cmt-aud-timer").textContent = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+        }, 1000);
+      } catch (err) {
+        alert("Microphone blocked: " + err.message);
+      }
+    };
+
+    $("cmt-aud-post").onclick = async () => {
+      if (!recordedBlob) return;
+      $("cmt-aud-post").disabled = true;
+      $("cmt-aud-post").textContent = "Uploading...";
+      try {
+        const url = await uploadComposerMediaFile(new File([recordedBlob], `voice-${Date.now()}.webm`, { type: recordedBlob.type }));
+        stopAndClose();
+        await publishFromComposerTools(url, "audio");
+      } catch (err) {
+        alert("Upload failed: " + err.message);
+        $("cmt-aud-post").disabled = false;
+        $("cmt-aud-post").textContent = "Post Audio ➤";
+      }
+    };
+  }
+
+  // 3. Video Embed Link & Video File Upload Sheet (#xc-ic-video)
+  function openVideoEmbedUploadSheet() {
+    sheet.innerHTML = `
+      <div style="width:min(520px,100%);background:#0b1620;border-top-left-radius:24px;border-top-right-radius:24px;border-top:1px solid rgba(56,189,248,0.3);padding:20px 18px 28px;display:flex;flex-direction:column;gap:14px;color:#f1f5f9;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="font-size:16px;color:#38bdf8;">🎬 Embed or Upload Video</strong>
+          <button type="button" id="cmt-close" style="border:0;background:transparent;color:#fff;font-size:20px;cursor:pointer;">✕</button>
+        </div>
+        <div style="font-size:12.5px;opacity:0.8;">Paste a video link from <b>TikTok, YouTube, YouTube Shorts, Instagram Reels, or Facebook</b> to display it directly in-app:</div>
+        <div style="display:flex;gap:8px;">
+          <input id="cmt-vid-url" class="field-input" placeholder="https://tiktok.com... or https://youtu.be..." style="flex:1;background:rgba(255,255,255,0.08);color:#fff;">
+          <button type="button" id="cmt-vid-post" class="xf-glass-btn active" style="padding:9px 16px;">Post Link</button>
+        </div>
+        <div style="text-align:center;font-size:11.5px;opacity:0.6;">— OR —</div>
+        <button type="button" id="cmt-vid-file-btn" class="xf-glass-btn" style="justify-content:center;padding:11px;">📁 Upload Video File from Device</button>
+        <input type="file" id="cmt-vid-file-inp" accept="video/*" hidden>
+      </div>
+    `;
+    sheet.style.display = "flex";
+    $("cmt-close").onclick = closeSheet;
+    $("cmt-vid-url").focus();
+
+    $("cmt-vid-post").onclick = async () => {
+      const link = $("cmt-vid-url").value.trim();
+      if (!link.startsWith("http")) return alert("Paste a valid https:// video link.");
+      $("cmt-vid-post").disabled = true;
+      $("cmt-vid-post").textContent = "Posting...";
+      try {
+        closeSheet();
+        await publishFromComposerTools(link, "video");
+      } catch (err) {
+        alert(err.message);
+      }
+    };
+
+    $("cmt-vid-file-btn").onclick = () => $("cmt-vid-file-inp").click();
+    $("cmt-vid-file-inp").onchange = async e => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      $("cmt-vid-file-btn").textContent = "Uploading video...";
+      try {
+        const url = await uploadComposerMediaFile(f);
+        closeSheet();
+        await publishFromComposerTools(url, "video");
+      } catch (err) {
+        alert("Video upload failed: " + err.message);
+        $("cmt-vid-file-btn").textContent = "📁 Upload Video File from Device";
+      }
+    };
+  }
+
+  // Intercept Camera, Mic, and VID buttons inside the "+" Composer
+  document.addEventListener("click", e => {
+    if (e.target.closest("#xc-ic-cam")) {
+      e.stopImmediatePropagation();
+      openCameraVideoSheet();
+      return;
+    }
+    if (e.target.closest("#xc-ic-voice")) {
+      e.stopImmediatePropagation();
+      openMicAudioSheet();
+      return;
+    }
+    if (e.target.closest("#xc-ic-video")) {
+      e.stopImmediatePropagation();
+      openVideoEmbedUploadSheet();
+    }
+  }, true);
+})();
