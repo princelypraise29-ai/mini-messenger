@@ -1,15 +1,17 @@
-window.addEventListener("DOMContentLoaded", () => {
+(() => {
   const $ = id => document.getElementById(id);
 
   const FALLBACK_AV = "data:image/svg+xml;utf8," + encodeURIComponent(
     '<svg xmlns="http://w3.org" viewBox="0 0 80 80"><rect width="80" height="80" rx="40" fill="#1e293b"/><circle cx="40" cy="31" r="14" fill="#cbd5e1"/><path d="M16 70c4-14 44-14 48 0" fill="#cbd5e1"/></svg>'
   );
 
-  // Fullscreen Post Detail & Thread Conversation Modal
-  const threadModal = document.createElement("div");
-  threadModal.id = "xt-thread-modal";
-  threadModal.style.cssText = "display:none;position:fixed;inset:0;z-index:3890;background:#060e14;color:#f1f5f9;flex-direction:column;overflow:hidden;";
-  document.body.appendChild(threadModal);
+  let threadModal = $("xt-thread-modal");
+  if (!threadModal) {
+    threadModal = document.createElement("div");
+    threadModal.id = "xt-thread-modal";
+    threadModal.style.cssText = "display:none;position:fixed;inset:0;z-index:3890;background:#060e14;color:#f1f5f9;flex-direction:column;overflow:hidden;";
+    document.body.appendChild(threadModal);
+  }
 
   function renderPollBlock(postId, pollOptions, userVote) {
     if (!Array.isArray(pollOptions) || !pollOptions.length) return "";
@@ -47,20 +49,17 @@ window.addEventListener("DOMContentLoaded", () => {
         const av = (post.author_avatar && !post.author_avatar.includes("placehold")) ? post.author_avatar : FALLBACK_AV;
         const pollHtml = renderPollBlock(post.id, post.poll_options, userPollVote);
 
-        const mediaHtml = post.media_url
-          ? (post.media_type === "video" || post.media_type === "reel"
-              ? `<video src="${post.media_url}" controls playsinline style="width:100%;max-height:360px;border-radius:16px;background:#000;"></video>`
-              : `<img src="${post.media_url}" style="width:100%;max-height:360px;object-fit:cover;border-radius:16px;">`)
-          : "";
-
-        const repliesHtml = replies.length
-          ? replies.map((r, idx) => `
-                            <div style="display:flex;gap:18px;padding:10px 0;border-top:1px solid rgba(148,163,184,0.12);border-bottom:1px solid rgba(148,163,184,0.12);font-size:13px;">
-                <span><b>${replies.length}</b> Replies</span>
-                <span><b id="xt-rep-cnt">${post.reposts_count || 0}</b> Reposts</span>
-                <span><b id="xt-like-cnt">${post.sparks_count || 0}</b> Likes</span>
-                <span><b id="xt-bm-cnt">${post.bookmarks_count || 0}</b> Bookmarks</span>
-              </div>
+        const isAudioPost = post.media_type === "audio" || /\.(mp3|wav|ogg|m4a|webm)(\?|$)/i.test(post.media_url || "");
+        let mediaHtml = "";
+        if (post.media_url) {
+          if (isAudioPost) {
+            mediaHtml = `<audio src="${post.media_url}" preload="metadata"></audio>`;
+          } else if (post.media_type === "video" || post.media_type === "reel") {
+            mediaHtml = `<video src="${post.media_url}" controls playsinline style="width:100%;max-height:360px;border-radius:16px;background:#000;"></video>`;
+          } else {
+            mediaHtml = `<img src="${post.media_url}" style="width:100%;max-height:360px;object-fit:cover;border-radius:16px;">`;
+          }
+        }
 
         const repliesHtml = replies.length
           ? replies.map((r, idx) => `
@@ -75,7 +74,7 @@ window.addEventListener("DOMContentLoaded", () => {
                     <span style="opacity:0.6;font-size:11.5px;">· ${new Date(r.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
                   </div>
                   <div style="font-size:14px;line-height:1.45;margin-top:4px;white-space:pre-wrap;">${r.content}</div>
-                  <div style="display:flex;gap:14px;margin-top:6px;font-size:12px;opacity:0.75;">
+                  <div style="display:flex;gap:16px;margin-top:7px;font-size:12px;opacity:0.78;">
                     <button type="button" data-c-reply="${r.author_name || "Member"}" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:0;">💬 Reply</button>
                     <button type="button" data-c-like="${r.id}" style="border:0;background:transparent;color:inherit;cursor:pointer;padding:0;">♡ Like</button>
                   </div>
@@ -83,14 +82,6 @@ window.addEventListener("DOMContentLoaded", () => {
               </div>
             `).join("")
           : `<div style="text-align:center;padding:34px 20px;opacity:0.65;font-size:13px;">No replies yet. Start the conversation below.</div>`;
-
-              <div style="display:flex;align-items:center;justify-content:space-around;padding:6px 0;border-bottom:1px solid rgba(148,163,184,0.12);">
-                <button type="button" id="xt-act-reply" class="xf-x-act" title="Reply">💬 <span>Reply</span></button>
-                <button type="button" id="xt-act-repost" class="xf-x-act" title="Repost or Quote">🔁 <span>Repost / Quote</span></button>
-                <button type="button" id="xt-act-like" class="xf-x-act" title="Like">♡ <span>Like</span></button>
-                <button type="button" id="xt-act-bm" class="xf-x-act" style="color:${isBookmarked ? "#38bdf8" : "inherit"};" title="Bookmark">🔖 <span>${isBookmarked ? "Saved" : "Save"}</span></button>
-                <button type="button" id="xt-act-share" class="xf-x-act" title="Share">↗ <span>Share</span></button>
-              </div>
 
         const replyBarHtml = canReply
           ? `<div style="padding:10px 14px calc(12px + env(safe-area-inset-bottom));background:rgba(10,20,28,0.98);border-top:1px solid rgba(148,163,184,0.16);display:flex;gap:8px;align-items:center;">
@@ -120,7 +111,7 @@ window.addEventListener("DOMContentLoaded", () => {
                 </div>
               </div>
 
-              ${post.content ? `<div style="font-size:16.5px;line-height:1.52;white-space:pre-wrap;">${post.content}</div>` : ""}
+              ${post.content ? `<div class="xt-post-body-text" style="font-size:16.5px;line-height:1.52;white-space:pre-wrap;">${post.content}</div>` : ""}
               ${mediaHtml}
               ${pollHtml}
 
@@ -128,7 +119,7 @@ window.addEventListener("DOMContentLoaded", () => {
                 ${new Date(post.created_at).toLocaleString([], { hour: "2-digit", minute: "2-digit", month: "short", day: "numeric", year: "numeric" })} · <b>${post.views_count || 1}</b> Views
               </div>
 
-                          <div style="display:flex;gap:18px;padding:10px 0;border-top:1px solid rgba(148,163,184,0.12);border-bottom:1px solid rgba(148,163,184,0.12);font-size:13px;">
+              <div style="display:flex;gap:18px;padding:10px 0;border-top:1px solid rgba(148,163,184,0.12);border-bottom:1px solid rgba(148,163,184,0.12);font-size:13px;">
                 <span><b>${replies.length}</b> Replies</span>
                 <span><b>${post.reposts_count || 0}</b> Reposts</span>
                 <span><b>${post.sparks_count || 0}</b> Likes</span>
@@ -149,7 +140,6 @@ window.addEventListener("DOMContentLoaded", () => {
 
           ${replyBarHtml}
         `;
-
         $("xt-close").onclick = () => { threadModal.style.display = "none"; };
         $("xt-author-link").onclick = () => {
           threadModal.style.display = "none";
@@ -162,7 +152,8 @@ window.addEventListener("DOMContentLoaded", () => {
           post.bookmarks_count = res.bookmarks_count;
           drawThread();
         };
-                $("xt-act-reply").onclick = () => { $("xt-reply-inp")?.focus(); };
+
+        $("xt-act-reply").onclick = () => { $("xt-reply-inp")?.focus(); };
 
         $("xt-act-repost").onclick = async () => {
           const choice = prompt("1 = Repost immediately\n2 = Quote with your comment");
@@ -219,67 +210,11 @@ window.addEventListener("DOMContentLoaded", () => {
           };
         });
 
-        $("xt-act-reply").onclick = () => {
-          const inp = $("xt-reply-inp");
-          if (inp) inp.focus();
-        };
-
-        $("xt-act-repost").onclick = async () => {
-          const choice = prompt("1 = Repost immediately\n2 = Quote with your comment");
-          if (choice === "1") {
-            const res = await window.api(`/api/field-posts/${post.id}/engage`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ action: "repost" })
-            });
-            post.reposts_count = res.reposts_count ?? (Number(post.reposts_count || 0) + 1);
-            drawThread();
-          } else if (choice === "2") {
-            const quoteText = prompt("Add your quote comment:");
-            if (!quoteText?.trim()) return;
-            await window.api("/api/field-posts", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                scope: "public_field",
-                media_type: "text",
-                repost_of_id: post.id,
-                content: quoteText.trim()
-              })
-            });
-            alert("Quote post published!");
-          }
-        };
-
-        $("xt-act-like").onclick = async () => {
-          const res = await window.api(`/api/field-posts/${post.id}/engage`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "like" })
-          });
-          post.sparks_count = res.sparks_count ?? (Number(post.sparks_count || 0) + 1);
-          drawThread();
-        };
-
-        $("xt-act-bm").onclick = () => $("xt-bm-btn").click();
-
-        $("xt-act-share").onclick = async () => {
-          const shareUrl = `${location.origin}/?post=${post.id}`;
-          if (navigator.share) {
-            await navigator.share({ title: post.author_name || "Super Messenger", text: post.content || "", url: shareUrl }).catch(() => {});
-          } else {
-            navigator.clipboard?.writeText(shareUrl);
-            alert("Post link copied to clipboard!");
-          }
-        };
-
         threadModal.querySelectorAll("[data-vote-idx]").forEach(btn => {
           btn.onclick = async () => {
             const optionIndex = Number(btn.dataset.voteIdx);
             const res = await window.api(`/api/x/posts/${post.id}/vote`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ optionIndex })
+              method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ optionIndex })
             });
             post.poll_options = res.poll_options;
             userPollVote = res.userVote;
@@ -294,9 +229,7 @@ window.addEventListener("DOMContentLoaded", () => {
             if (!text) return;
             $("xt-reply-send").disabled = true;
             const res = await window.api(`/api/field-posts/${post.id}/comments`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ content: text })
+              method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: text })
             });
             if (res.comment) replies.push(res.comment);
             drawThread();
@@ -313,20 +246,22 @@ window.addEventListener("DOMContentLoaded", () => {
   }
 
   window.openXThreadDetail = openXThreadDetail;
-  // Tap post text body in feed to open Full Post Detail & Thread View
+
   document.addEventListener("click", e => {
-    if (e.target.closest("button, a, video, img, input, textarea, [data-xui-tag], [data-xui-mention], [data-vote-idx]")) return;
+    if (e.target.closest("button, a, video, img, input, textarea, [data-xui-tag], [data-xui-mention], [data-vote-idx], .xpod-wave")) return;
     const postCard = e.target.closest("#tab-panel-status .xf-post");
     if (!postCard) return;
     const postId = postCard.dataset.postId;
     if (postId) openXThreadDetail(postId);
   });
 
-  // Multi-Post Thread & Live Poll Composer Modal
-  const threadStudio = document.createElement("div");
-  threadStudio.id = "xt-thread-studio";
-  threadStudio.style.cssText = "display:none;position:fixed;inset:0;z-index:3910;background:#071219;color:#f1f5f9;flex-direction:column;";
-  document.body.appendChild(threadStudio);
+  let threadStudio = $("xt-thread-studio");
+  if (!threadStudio) {
+    threadStudio = document.createElement("div");
+    threadStudio.id = "xt-thread-studio";
+    threadStudio.style.cssText = "display:none;position:fixed;inset:0;z-index:3910;background:#071219;color:#f1f5f9;flex-direction:column;";
+    document.body.appendChild(threadStudio);
+  }
 
   function openMultiThreadComposer() {
     let items = [{ content: "", media_urls: [], media_type: "text" }];
@@ -438,5 +373,4 @@ window.addEventListener("DOMContentLoaded", () => {
   }
 
   window.openMultiThreadComposer = openMultiThreadComposer;
-
-});
+})();
