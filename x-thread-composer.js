@@ -55,21 +55,20 @@ window.addEventListener("DOMContentLoaded", () => {
 
         const repliesHtml = replies.length
           ? replies.map((r, idx) => `
-              <div style="display:flex;gap:11px;padding:12px 16px;border-bottom:1px solid rgba(148,163,184,0.12);position:relative;">
-                <div style="display:flex;flex-direction:column;align-items:center;width:36px;flex-shrink:0;">
-                  <img src="${FALLBACK_AV}" style="width:36px;height:36px;border-radius:50%;object-fit:cover;">
-                  ${idx < replies.length - 1 ? `<div style="width:2px;flex:1;background:rgba(148,163,184,0.25);margin-top:4px;"></div>` : ""}
-                </div>
-                <div style="flex:1;min-width:0;">
-                  <div style="display:flex;align-items:center;gap:6px;font-size:13px;">
-                    <strong>${r.author_name || "Member"}</strong>
-                    <span style="opacity:0.6;font-size:11.5px;">· ${new Date(r.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
-                  </div>
-                  <div style="font-size:14px;line-height:1.45;margin-top:4px;white-space:pre-wrap;">${r.content}</div>
-                </div>
+                            <div style="display:flex;gap:18px;padding:10px 0;border-top:1px solid rgba(148,163,184,0.12);border-bottom:1px solid rgba(148,163,184,0.12);font-size:13px;">
+                <span><b>${replies.length}</b> Replies</span>
+                <span><b id="xt-rep-cnt">${post.reposts_count || 0}</b> Reposts</span>
+                <span><b id="xt-like-cnt">${post.sparks_count || 0}</b> Likes</span>
+                <span><b id="xt-bm-cnt">${post.bookmarks_count || 0}</b> Bookmarks</span>
               </div>
-            `).join("")
-          : `<div style="text-align:center;padding:34px 20px;opacity:0.65;font-size:13px;">No replies yet. Start the conversation below.</div>`;
+
+              <div style="display:flex;align-items:center;justify-content:space-around;padding:6px 0;border-bottom:1px solid rgba(148,163,184,0.12);">
+                <button type="button" id="xt-act-reply" class="xf-x-act" title="Reply">💬 <span>Reply</span></button>
+                <button type="button" id="xt-act-repost" class="xf-x-act" title="Repost or Quote">🔁 <span>Repost / Quote</span></button>
+                <button type="button" id="xt-act-like" class="xf-x-act" title="Like">♡ <span>Like</span></button>
+                <button type="button" id="xt-act-bm" class="xf-x-act" style="color:${isBookmarked ? "#38bdf8" : "inherit"};" title="Bookmark">🔖 <span>${isBookmarked ? "Saved" : "Save"}</span></button>
+                <button type="button" id="xt-act-share" class="xf-x-act" title="Share">↗ <span>Share</span></button>
+              </div>
 
         const replyBarHtml = canReply
           ? `<div style="padding:10px 14px calc(12px + env(safe-area-inset-bottom));background:rgba(10,20,28,0.98);border-top:1px solid rgba(148,163,184,0.16);display:flex;gap:8px;align-items:center;">
