@@ -223,10 +223,12 @@
   }
 
   // Extract Episode Headline & Show Notes from post text so it renders cleanly inside the Podcast Card
-   function extractEpisodeContext(container) {
+     function extractEpisodeContext(container) {
     const scope = container.querySelector(".xf-post-main") || container;
     const textEl = Array.from(scope.querySelectorAll("div")).find(el =>
-      el.style?.whiteSpace === "pre-wrap" && !el.closest(".xpod-card")
+      (el.style.whiteSpace === "pre-wrap" || getComputedStyle(el).whiteSpace === "pre-wrap") &&
+      !el.closest(".xpod-card") &&
+      el.children.length === 0
     );
     if (!textEl) return { headline: "", description: "" };
 
@@ -236,9 +238,10 @@
     const lines = raw.split("\n").map(l => l.trim()).filter(Boolean);
     const headline = lines[0].replace(/^🎙️\s*/, "");
     const description = lines.slice(1).join(" ");
-    textEl.style.display = "none"; // Hide duplicate raw text since it's now showcased inside the card
+    textEl.style.display = "none";
     return { headline, description };
   }
+
 
   function upgradeFeedAudioPosts() {
     document.querySelectorAll("#xf-feed-list .xf-post, #xt-thread-modal").forEach(container => {
