@@ -132,6 +132,59 @@ window.addEventListener("DOMContentLoaded", () => {
           post.bookmarks_count = res.bookmarks_count;
           drawThread();
         };
+        $("xt-act-reply").onclick = () => {
+          const inp = $("xt-reply-inp");
+          if (inp) inp.focus();
+        };
+
+        $("xt-act-repost").onclick = async () => {
+          const choice = prompt("1 = Repost immediately\n2 = Quote with your comment");
+          if (choice === "1") {
+            const res = await window.api(`/api/field-posts/${post.id}/engage`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "repost" })
+            });
+            post.reposts_count = res.reposts_count ?? (Number(post.reposts_count || 0) + 1);
+            drawThread();
+          } else if (choice === "2") {
+            const quoteText = prompt("Add your quote comment:");
+            if (!quoteText?.trim()) return;
+            await window.api("/api/field-posts", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                scope: "public_field",
+                media_type: "text",
+                repost_of_id: post.id,
+                content: quoteText.trim()
+              })
+            });
+            alert("Quote post published!");
+          }
+        };
+
+        $("xt-act-like").onclick = async () => {
+          const res = await window.api(`/api/field-posts/${post.id}/engage`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "like" })
+          });
+          post.sparks_count = res.sparks_count ?? (Number(post.sparks_count || 0) + 1);
+          drawThread();
+        };
+
+        $("xt-act-bm").onclick = () => $("xt-bm-btn").click();
+
+        $("xt-act-share").onclick = async () => {
+          const shareUrl = `${location.origin}/?post=${post.id}`;
+          if (navigator.share) {
+            await navigator.share({ title: post.author_name || "Super Messenger", text: post.content || "", url: shareUrl }).catch(() => {});
+          } else {
+            navigator.clipboard?.writeText(shareUrl);
+            alert("Post link copied to clipboard!");
+          }
+        };
 
         threadModal.querySelectorAll("[data-vote-idx]").forEach(btn => {
           btn.onclick = async () => {
