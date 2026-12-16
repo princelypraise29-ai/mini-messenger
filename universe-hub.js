@@ -302,15 +302,17 @@
   window.openLaunchUniverseModal = openLaunchUniverseModal;
   window.loadUniverseHub = loadUniverseHub;
 
-     function setUniverseFullScreen(active) {
+      function setUniverseFullScreen(active) {
     document.body.classList.toggle("uh-universe-active", active);
     const panel = $("tab-panel-universe");
     const parent = panel?.parentElement;
     if (!parent) return;
 
     Array.from(parent.children).forEach(el => {
-      if (el === panel || el.classList.contains("glass-bottom-nav") || el.tagName === "SCRIPT") return;
-      if (active && !el.id.startsWith("tab-panel-")) {
+      if (el === panel || el.tagName === "SCRIPT" || el.querySelector(".glass-nav-btn")) return;
+      const txt = el.textContent || "";
+      const isChatHeader = !el.id.startsWith("tab-panel-") && (/super messenger/i.test(txt) || /search chats/i.test(txt));
+      if (active && isChatHeader) {
         el.dataset.uhPrevDisplay = el.style.display || "";
         el.style.display = "none";
       } else if (!active && el.dataset.uhPrevDisplay !== undefined) {
@@ -320,11 +322,4 @@
     });
   }
 
-  document.addEventListener("click", e => {
-    const btn = e.target.closest(".glass-nav-btn[data-tab]");
-    if (!btn) return;
-    const isUniverse = btn.dataset.tab === "universe";
-    setUniverseFullScreen(isUniverse);
-    if (isUniverse) setTimeout(loadUniverseHub, 30);
-  });
 })();
