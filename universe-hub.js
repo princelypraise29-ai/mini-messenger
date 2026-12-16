@@ -59,10 +59,8 @@
   async function loadUniverseHub() {
     const panel = $("tab-panel-universe");
     if (!panel) return;
-
-    if (!cachedUniverses.length) {
-      panel.innerHTML = `<div style="text-align:center;padding:60px 20px;opacity:0.7;font-size:14px;">🪐 Exploring Universes...</div>`;
-    }
+    panel.style.display = "block";
+    renderUniverseHub();
 
     try {
       const data = await window.api("/api/universe/discover");
@@ -70,7 +68,7 @@
       myJoinedSet = new Set((data.myMemberships || []).map(m => m.field_id));
       renderUniverseHub();
     } catch (err) {
-      panel.innerHTML = `<div style="text-align:center;padding:50px 20px;color:#fca5a5;">${err.message}</div>`;
+      console.error("Universe load error:", err);
     }
   }
 
@@ -302,20 +300,19 @@
   window.openLaunchUniverseModal = openLaunchUniverseModal;
   window.loadUniverseHub = loadUniverseHub;
 
-      function setUniverseFullScreen(active) {
+        function setUniverseFullScreen(active) {
     document.body.classList.toggle("uh-universe-active", active);
     const panel = $("tab-panel-universe");
     const parent = panel?.parentElement;
     if (!parent) return;
 
     Array.from(parent.children).forEach(el => {
-      if (el === panel || el.tagName === "SCRIPT" || el.querySelector(".glass-nav-btn")) return;
-      const txt = el.textContent || "";
-      const isChatHeader = !el.id.startsWith("tab-panel-") && (/super messenger/i.test(txt) || /search chats/i.test(txt));
-      if (active && isChatHeader) {
+      if (el === panel || el.tagName === "SCRIPT" || el.querySelector(".glass-nav-btn") || el.classList.contains("glass-nav-btn")) return;
+      if (el.id && el.id.startsWith("tab-panel-")) return;
+      if (active) {
         el.dataset.uhPrevDisplay = el.style.display || "";
-        el.style.display = "none";
-      } else if (!active && el.dataset.uhPrevDisplay !== undefined) {
+        el.style.setProperty("display", "none", "important");
+      } else if (el.dataset.uhPrevDisplay !== undefined) {
         el.style.display = el.dataset.uhPrevDisplay;
         delete el.dataset.uhPrevDisplay;
       }
