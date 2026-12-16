@@ -3,6 +3,13 @@
 
   const st = document.createElement("style");
   st.textContent = `
+      body.uh-universe-active #inbox-header,
+    body.uh-universe-active .inbox-header,
+    body.uh-universe-active #chat-search-wrap,
+    body.uh-universe-active .chat-filters,
+    body.uh-universe-active .inbox-top-bar {
+      display: none !important;
+    }
     #tab-panel-universe {
       padding: 14px 14px 115px !important;
       background: radial-gradient(circle at 15% 10%, rgba(56, 189, 248, 0.12), transparent 45%),
@@ -295,10 +302,29 @@
   window.openLaunchUniverseModal = openLaunchUniverseModal;
   window.loadUniverseHub = loadUniverseHub;
 
+   function setUniverseFullScreen(active) {
+    document.body.classList.toggle("uh-universe-active", active);
+    const panel = $("tab-panel-universe");
+    const parent = panel?.parentElement;
+    if (!parent) return;
+
+    Array.from(parent.children).forEach(el => {
+      if (el === panel || el.classList.contains("glass-bottom-nav") || el.tagName === "SCRIPT") return;
+      if (active && !el.id.startsWith("tab-panel-")) {
+        el.dataset.uhPrevDisplay = el.style.display || "";
+        el.style.display = "none";
+      } else if (!active && el.dataset.uhPrevDisplay !== undefined) {
+        el.style.display = el.dataset.uhPrevDisplay;
+        delete el.dataset.uhPrevDisplay;
+      }
+    });
+  }
+
   document.addEventListener("click", e => {
     const btn = e.target.closest(".glass-nav-btn[data-tab]");
-    if (btn && btn.dataset.tab === "universe") {
-      setTimeout(loadUniverseHub, 30);
-    }
+    if (!btn) return;
+    const isUniverse = btn.dataset.tab === "universe";
+    setUniverseFullScreen(isUniverse);
+    if (isUniverse) setTimeout(loadUniverseHub, 30);
   });
 })();
