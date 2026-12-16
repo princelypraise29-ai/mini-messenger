@@ -302,7 +302,7 @@
   window.openLaunchUniverseModal = openLaunchUniverseModal;
   window.loadUniverseHub = loadUniverseHub;
 
-   function setUniverseFullScreen(active) {
+     function setUniverseFullScreen(active) {
     document.body.classList.toggle("uh-universe-active", active);
     const panel = $("tab-panel-universe");
     const parent = panel?.parentElement;
