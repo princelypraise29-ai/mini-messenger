@@ -68,6 +68,9 @@ app.get('/composer-media-tools.js', (req, res) => {
 app.get('/podcast-player.js', (req, res) => {
   res.sendFile(__dirname + '/podcast-player.js');
 });
+app.get('/universe-hub.js', (req, res) => {
+  res.sendFile(__dirname + '/universe-hub.js');
+});
 
 app.get('/x-media-studio.js', (req, res) => {
   res.sendFile(__dirname + '/x-media-studio.js');
