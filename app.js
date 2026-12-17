@@ -1347,6 +1347,8 @@ const registerUniverseV2Routes = require('./universe-v2-routes');
 registerUniverseV2Routes(app, supabaseAdmin, getAuthUser, io);
 const registerUniverseEconomyRoutes = require('./universe-economy-routes');
 registerUniverseEconomyRoutes(app, supabaseAdmin, getAuthUser, io);
+const registerWebRtcCallRoutes = require('./webrtc-calls-routes');
+registerWebRtcCallRoutes(app, supabaseAdmin, getAuthUser, io);
 
 server.listen(PORT, () => {
   console.log(`Super Messenger server running on port ${PORT}`);
