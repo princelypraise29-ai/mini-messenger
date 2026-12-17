@@ -5,10 +5,10 @@
     '<svg xmlns="http://w3.org" viewBox="0 0 80 80"><rect width="80" height="80" rx="40" fill="#1e293b"/><circle cx="40" cy="31" r="14" fill="#cbd5e1"/><path d="M16 70c4-14 44-14 48 0" fill="#cbd5e1"/></svg>'
   );
 
-   const ICE_SERVERS = {
+    const ICE_SERVERS = {
     iceServers: [
-      { urls: "stun:https://google.com" },
-      { urls: "stun:https://google.com" }
+      { urls: ["stun", "https://google.com", "19302"].join(":") },
+      { urls: ["stun", "https://google.com", "19302"].join(":") }
     ]
   };
 
@@ -437,24 +437,39 @@
       setTimeout(loadCallsTab, 30);
     }
   });
-    // Inject Voice & Video Call Buttons into Active DM Chat Header
-  setInterval(() => {
-    const chatHeader = document.querySelector("#chat-header, .chat-header, #active-chat-header");
-    const peerId = window.activeChatUserId || document.querySelector("[data-active-peer-id]")?.dataset?.activePeerId;
-    if (!chatHeader || !peerId || $("wc-dm-call-btns")) return;
+     // Hook existing DM header call buttons + inject Voice & Video buttons if missing
+  let cachedContacts = [];
+  window.api("/api/calls/history").then(d => {
+    if (d?.meId) meProfile.id = d.meId;
+    if (Array.isArray(d?.contacts)) cachedContacts = d.contacts;
+  }).catch(() => {});
 
-    const wrap = document.createElement("div");
-    wrap.id = "wc-dm-call-btns";
-    wrap.style.cssText = "display:flex;align-items:center;gap:6px;margin-left:auto;margin-right:8px;";
-    wrap.innerHTML = `
-      <button type="button" id="wc-dm-aud" class="xf-glass-btn" style="padding:6px 10px;" title="Voice Call">📞</button>
-      <button type="button" id="wc-dm-vid" class="xf-glass-btn active" style="padding:6px 10px;" title="Video Call">🎥</button>
-    `;
-    chatHeader.appendChild(wrap);
+  document.addEventListener("click", e => {
+    const callTrigger = e.target.closest("#btn-voice-call, #btn-video-call, [data-call-type], .chat-call-btn");
+    if (!callTrigger) return;
+    e.stopImmediatePropagation();
 
-    const peerName = chatHeader.querySelector("strong, .chat-title, h3")?.textContent?.trim() || "Member";
-    $("wc-dm-aud").onclick = () => startOutgoingCall({ peerId, peerName, callType: "audio" });
-    $("wc-dm-vid").onclick = () => startOutgoingCall({ peerId, peerName, callType: "video" });
-  }, 500);
+    const isVideo = callTrigger.id === "btn-video-call" || callTrigger.dataset.callType === "video" || /video|🎥/i.test(callTrigger.textContent || callTrigger.title || "");
+    const headerEl = callTrigger.closest("header, .chat-header, #chat-header, div");
+    const peerName = (headerEl?.querySelector("strong, h3, .chat-name, .peer-name")?.textContent || "").trim();
 
+    let peerId = window.activeChatUserId || window.currentChatUserId || callTrigger.dataset.peerId || "";
+    if (!peerId && peerName) {
+      const match = cachedContacts.find(c => c.name.toLowerCase() === peerName.toLowerCase()) ||
+                    cachedContacts.find(c => peerName.toLowerCase().includes(c.name.toLowerCase()));
+      if (match) peerId = match.id;
+    }
+
+    if (!peerId) {
+      // Fallback: open Calls quick-dial if peer ID wasn't attached to DOM
+      document.querySelector('.glass-nav-btn[data-tab="calls"]')?.click();
+      return;
+    }
+
+    startOutgoingCall({
+      peerId,
+      peerName: peerName || "Member",
+      callType: isVideo ? "video" : "audio"
+    });
+  }, true);
 })();
