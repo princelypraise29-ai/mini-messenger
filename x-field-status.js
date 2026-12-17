@@ -265,11 +265,6 @@ const FALLBACK_AV = "data:image/svg+xml;utf8," + encodeURIComponent(
       loadStatusAndXField();
     }
 
-
-    else if (tab === "universe") {
-      const uPanel = $("tab-panel-universe");
-      if (uPanel) uPanel.innerHTML = "";
-    }
   });
 
   // Real-Time Socket Sync
