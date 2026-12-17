@@ -3,11 +3,8 @@
 
   const st = document.createElement("style");
   st.textContent = `
-      body.uh-universe-active #inbox-header,
-    body.uh-universe-active .inbox-header,
-    body.uh-universe-active #chat-search-wrap,
-    body.uh-universe-active .chat-filters,
-    body.uh-universe-active .inbox-top-bar {
+         body.uh-universe-active #sidebar .ios-nav,
+    body.uh-universe-active #sidebar #segments-bar {
       display: none !important;
     }
     #tab-panel-universe {
@@ -17,6 +14,7 @@
       color: #f1f5f9 !important;
       min-height: 100dvh;
     }
+
     .uh-chip {
       padding: 6px 13px; border-radius: 999px;
       border: 1px solid rgba(148, 163, 184, 0.25);
