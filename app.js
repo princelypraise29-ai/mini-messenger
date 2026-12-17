@@ -71,6 +71,9 @@ app.get('/podcast-player.js', (req, res) => {
 app.get('/universe-hub.js', (req, res) => {
   res.sendFile(__dirname + '/universe-hub.js');
 });
+app.get('/universe-room.js', (req, res) => {
+  res.sendFile(__dirname + '/universe-room.js');
+});
 
 app.get('/x-media-studio.js', (req, res) => {
   res.sendFile(__dirname + '/x-media-studio.js');
