@@ -169,6 +169,16 @@
       };
     }
   }
+    function getCallSocket() {
+    if (typeof socket !== "undefined" && socket) return socket;
+    if (window.socket) return window.socket;
+    if (typeof io === "function") {
+      window.socket = io();
+      return window.socket;
+    }
+    return null;
+  }
+
   async function createPeerConnection(peerId) {
     pc = new RTCPeerConnection(ICE_SERVERS);
     remoteStream = new MediaStream();
@@ -427,4 +437,24 @@
       setTimeout(loadCallsTab, 30);
     }
   });
+    // Inject Voice & Video Call Buttons into Active DM Chat Header
+  setInterval(() => {
+    const chatHeader = document.querySelector("#chat-header, .chat-header, #active-chat-header");
+    const peerId = window.activeChatUserId || document.querySelector("[data-active-peer-id]")?.dataset?.activePeerId;
+    if (!chatHeader || !peerId || $("wc-dm-call-btns")) return;
+
+    const wrap = document.createElement("div");
+    wrap.id = "wc-dm-call-btns";
+    wrap.style.cssText = "display:flex;align-items:center;gap:6px;margin-left:auto;margin-right:8px;";
+    wrap.innerHTML = `
+      <button type="button" id="wc-dm-aud" class="xf-glass-btn" style="padding:6px 10px;" title="Voice Call">📞</button>
+      <button type="button" id="wc-dm-vid" class="xf-glass-btn active" style="padding:6px 10px;" title="Video Call">🎥</button>
+    `;
+    chatHeader.appendChild(wrap);
+
+    const peerName = chatHeader.querySelector("strong, .chat-title, h3")?.textContent?.trim() || "Member";
+    $("wc-dm-aud").onclick = () => startOutgoingCall({ peerId, peerName, callType: "audio" });
+    $("wc-dm-vid").onclick = () => startOutgoingCall({ peerId, peerName, callType: "video" });
+  }, 500);
+
 })();
