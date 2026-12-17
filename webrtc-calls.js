@@ -421,15 +421,7 @@
   window.startSuperCall = startOutgoingCall;
   window.loadCallsTab = loadCallsTab;
 
-  (async () => {
-    try {
-      const data = await window.api("/api/calls/history");
-      if (data?.meId) {
-        meProfile.id = data.meId;
-        bindCallSockets();
-      }
-    } catch (_) {}
-  })();
+ 
 
   document.addEventListener("click", e => {
     const btn = e.target.closest(".glass-nav-btn[data-tab]");
@@ -439,10 +431,23 @@
   });
      // Hook existing DM header call buttons + inject Voice & Video buttons if missing
   let cachedContacts = [];
-  window.api("/api/calls/history").then(d => {
-    if (d?.meId) meProfile.id = d.meId;
-    if (Array.isArray(d?.contacts)) cachedContacts = d.contacts;
-  }).catch(() => {});
+   setTimeout(() => {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith("sb-") && k.endsWith("-auth-token")) {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(k));
+          if (parsed?.user?.id) {
+            meProfile.id = parsed.user.id;
+            meProfile.name = parsed.user.user_metadata?.full_name || parsed.user.user_metadata?.name || "Me";
+            meProfile.avatar = parsed.user.user_metadata?.avatar_url || "";
+            bindCallSockets();
+          }
+        } catch (_) {}
+      }
+    }
+  }, 1500);
+
 
   document.addEventListener("click", e => {
     const callTrigger = e.target.closest("#btn-voice-call, #btn-video-call, [data-call-type], .chat-call-btn");
