@@ -77,6 +77,9 @@ app.get('/universe-room.js', (req, res) => {
 app.get('/universe-economy.js', (req, res) => {
   res.sendFile(__dirname + '/universe-economy.js');
 });
+app.get('/webrtc-calls.js', (req, res) => {
+  res.sendFile(__dirname + '/webrtc-calls.js');
+});
 
 app.get('/x-media-studio.js', (req, res) => {
   res.sendFile(__dirname + '/x-media-studio.js');
