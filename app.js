@@ -1337,6 +1337,8 @@ app.get('/gdrive-vault.js', (req, res) => {
 require('./universe-routes')(app, supabaseAdmin, getAuthUser, io);
 const registerXEngineRoutes = require('./x-engine-routes');
 registerXEngineRoutes(app, supabaseAdmin, getAuthUser, io);
+const registerUniverseV2Routes = require('./universe-v2-routes');
+registerUniverseV2Routes(app, supabaseAdmin, getAuthUser, io);
 
 server.listen(PORT, () => {
   console.log(`Super Messenger server running on port ${PORT}`);
