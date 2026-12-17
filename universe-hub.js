@@ -1,20 +1,20 @@
 (() => {
   const $ = id => document.getElementById(id);
 
+  // 1. Hide white Chat header & filter chips when Discover Universe is active (keeps bottom dock intact)
   const st = document.createElement("style");
   st.textContent = `
-         body.uh-universe-active #sidebar .ios-nav,
+    body.uh-universe-active #sidebar .ios-nav,
     body.uh-universe-active #sidebar #segments-bar {
       display: none !important;
     }
     #tab-panel-universe {
       padding: 14px 14px 115px !important;
-      background: radial-gradient(circle at 15% 10%, rgba(56, 189, 248, 0.12), transparent 45%),
+      background: radial-gradient(circle at 15% 10%, rgba(56, 189, 248, 0.14), transparent 45%),
                   linear-gradient(165deg, #07131c 0%, #0b1c28 55%, #071119 100%) !important;
       color: #f1f5f9 !important;
       min-height: 100dvh;
     }
-
     .uh-chip {
       padding: 6px 13px; border-radius: 999px;
       border: 1px solid rgba(148, 163, 184, 0.25);
@@ -28,13 +28,11 @@
     }
     .uh-card {
       padding: 15px 16px; border-radius: 20px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(148, 163, 184, 0.16);
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(148, 163, 184, 0.18);
       backdrop-filter: blur(14px);
       display: flex; flex-direction: column; gap: 10px;
-      transition: transform 0.15s ease, border-color 0.2s ease;
     }
-    .uh-card:hover { border-color: rgba(56, 189, 248, 0.45); }
     .uh-badge-paid {
       padding: 3px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 850;
       background: rgba(251, 191, 36, 0.16); color: #fbbf24;
@@ -57,7 +55,7 @@
   async function loadUniverseHub() {
     const panel = $("tab-panel-universe");
     if (!panel) return;
-    panel.style.display = "block";
+    document.body.classList.add("uh-universe-active");
     renderUniverseHub();
 
     try {
@@ -65,9 +63,7 @@
       cachedUniverses = Array.isArray(data.universes) ? data.universes : [];
       myJoinedSet = new Set((data.myMemberships || []).map(m => m.field_id));
       renderUniverseHub();
-    } catch (err) {
-      console.error("Universe load error:", err);
-    }
+    } catch (_) {}
   }
 
   function renderUniverseHub() {
@@ -85,10 +81,10 @@
     const myStripHtml = myUniverses.length
       ? `
         <div style="margin-bottom:16px;">
-          <div style="font-size:12px;font-weight:800;letter-spacing:0.5px;opacity:0.75;margin-bottom:8px;">MY UNIVERSES (${myUniverses.length})</div>
+          <div style="font-size:11.5px;font-weight:800;letter-spacing:0.5px;opacity:0.75;margin-bottom:8px;">MY UNIVERSES (${myUniverses.length})</div>
           <div style="display:flex;gap:10px;overflow-x:auto;padding-bottom:4px;">
             ${myUniverses.map(u => `
-              <div data-enter-univ="${u.id}" style="min-width:155px;padding:12px;border-radius:16px;background:linear-gradient(145deg,rgba(56,189,248,0.16),rgba(129,140,248,0.1));border:1px solid rgba(56,189,248,0.35);cursor:pointer;flex-shrink:0;">
+              <div data-enter-univ="${u.id}" style="min-width:155px;padding:12px;border-radius:16px;background:linear-gradient(145deg,rgba(56,189,248,0.18),rgba(129,140,248,0.1));border:1px solid rgba(56,189,248,0.35);cursor:pointer;flex-shrink:0;">
                 <div style="font-weight:850;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">🪐 ${u.name}</div>
                 <div style="font-size:11px;opacity:0.75;margin-top:3px;">${u.member_count || 1} Citizens</div>
               </div>
@@ -103,7 +99,7 @@
           const isJoined = myJoinedSet.has(u.id);
           const accent = u.accent_color || "#38bdf8";
           return `
-            <div class="uh-card" style="border-left:3px solid ${accent};">
+            <div class="uh-card" data-enter-univ="${u.id}" style="border-left:3px solid ${accent};cursor:pointer;">
               <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
                 <div>
                   <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
@@ -120,27 +116,29 @@
             </div>
           `;
         }).join("")
-      : `<div style="text-align:center;padding:42px 20px;opacity:0.7;font-size:13.5px;">No Universes match this filter yet. Tap <b>+ Launch</b> to create the first one!</div>`;
+      : `<div style="text-align:center;padding:38px 20px;opacity:0.75;font-size:13.5px;">No Universes found here yet. Tap <b>+ Launch</b> above to create yours!</div>`;
 
     panel.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
-        <div>
-          <h2 style="margin:0;font-size:21px;font-weight:900;letter-spacing:-0.3px;">Discover Universe</h2>
-          <div style="font-size:12px;opacity:0.7;">Creator cities, VIP drops & live communities</div>
+      <div class="uh-hub-root">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+          <div>
+            <h2 style="margin:0;font-size:21px;font-weight:900;letter-spacing:-0.3px;">Discover Universe</h2>
+            <div style="font-size:12px;opacity:0.72;">Creator cities, VIP drops & live communities</div>
+          </div>
+          <button type="button" id="uh-launch-btn" class="xf-glass-btn active" style="padding:8px 15px;">+ Launch</button>
         </div>
-        <button type="button" id="uh-launch-btn" class="xf-glass-btn active" style="padding:8px 15px;">+ Launch</button>
+
+        <input id="uh-search-inp" class="field-input" value="${searchQuery}" placeholder="🔍 Search Universes by name, topic, or creator..." style="width:100%;border-radius:999px;padding:10px 15px;background:rgba(255,255,255,0.07);color:#fff;border-color:rgba(255,255,255,0.16);margin-bottom:12px;">
+
+        <div style="display:flex;gap:7px;overflow-x:auto;padding-bottom:12px;">
+          ${CATEGORIES.map(c => `<button type="button" class="uh-chip ${selectedCat === c ? "active" : ""}" data-uh-cat="${c}">${c}</button>`).join("")}
+        </div>
+
+        ${myStripHtml}
+
+        <div style="font-size:11.5px;font-weight:800;letter-spacing:0.5px;opacity:0.75;margin-bottom:10px;">EXPLORE COMMUNITIES (${filtered.length})</div>
+        <div style="display:flex;flex-direction:column;gap:11px;">${cardsHtml}</div>
       </div>
-
-      <input id="uh-search-inp" class="field-input" value="${searchQuery}" placeholder="🔍 Search Universes by name, topic, or creator..." style="width:100%;border-radius:999px;padding:10px 15px;background:rgba(255,255,255,0.07);color:#fff;border-color:rgba(255,255,255,0.16);margin-bottom:12px;">
-
-      <div style="display:flex;gap:7px;overflow-x:auto;padding-bottom:12px;">
-        ${CATEGORIES.map(c => `<button type="button" class="uh-chip ${selectedCat === c ? "active" : ""}" data-uh-cat="${c}">${c}</button>`).join("")}
-      </div>
-
-      ${myStripHtml}
-
-      <div style="font-size:12px;font-weight:800;letter-spacing:0.5px;opacity:0.75;margin-bottom:10px;">EXPLORE COMMUNITIES (${filtered.length})</div>
-      <div style="display:flex;flex-direction:column;gap:11px;">${cardsHtml}</div>
     `;
     $("uh-launch-btn").onclick = openLaunchUniverseModal;
     $("uh-search-inp").oninput = e => {
@@ -158,7 +156,6 @@
       card.onclick = () => {
         const fid = card.dataset.enterUniv;
         if (typeof window.openUniverseRoom === "function") window.openUniverseRoom(fid);
-        else document.querySelector(`[data-open-univ="${fid}"]`)?.click();
       };
     });
 
@@ -177,7 +174,6 @@
             window.openUniverseRoom(fid);
           } else {
             renderUniverseHub();
-            document.querySelector(`[data-open-univ="${fid}"]`)?.click();
           }
         } catch (err) {
           alert(err.message);
@@ -298,23 +294,14 @@
   window.openLaunchUniverseModal = openLaunchUniverseModal;
   window.loadUniverseHub = loadUniverseHub;
 
-        function setUniverseFullScreen(active) {
-    document.body.classList.toggle("uh-universe-active", active);
-    const panel = $("tab-panel-universe");
-    const parent = panel?.parentElement;
-    if (!parent) return;
-
-    Array.from(parent.children).forEach(el => {
-      if (el === panel || el.tagName === "SCRIPT" || el.querySelector(".glass-nav-btn") || el.classList.contains("glass-nav-btn")) return;
-      if (el.id && el.id.startsWith("tab-panel-")) return;
-      if (active) {
-        el.dataset.uhPrevDisplay = el.style.display || "";
-        el.style.setProperty("display", "none", "important");
-      } else if (el.dataset.uhPrevDisplay !== undefined) {
-        el.style.display = el.dataset.uhPrevDisplay;
-        delete el.dataset.uhPrevDisplay;
-      }
-    });
-  }
-
+  document.addEventListener("click", e => {
+    const btn = e.target.closest(".glass-nav-btn[data-tab]");
+    if (!btn) return;
+    const isUniv = btn.dataset.tab === "universe";
+    document.body.classList.toggle("uh-universe-active", isUniv);
+    if (isUniv) {
+      setTimeout(loadUniverseHub, 10);
+      setTimeout(loadUniverseHub, 120);
+    }
+  });
 })();
