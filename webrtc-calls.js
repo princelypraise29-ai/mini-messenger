@@ -5,12 +5,13 @@
     '<svg xmlns="http://w3.org" viewBox="0 0 80 80"><rect width="80" height="80" rx="40" fill="#1e293b"/><circle cx="40" cy="31" r="14" fill="#cbd5e1"/><path d="M16 70c4-14 44-14 48 0" fill="#cbd5e1"/></svg>'
   );
 
-  const ICE_SERVERS = {
+   const ICE_SERVERS = {
     iceServers: [
       { urls: "stun:https://google.com" },
       { urls: "stun:https://google.com" }
     ]
   };
+
 
   let meProfile = { id: "", name: "Me", avatar: "" };
   let pc = null;
