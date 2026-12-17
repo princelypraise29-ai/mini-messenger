@@ -470,6 +470,60 @@ module.exports = function registerXEngineRoutes(app, supabaseAdmin, getAuthUser,
       res.status(500).json({ error: err.message });
     }
   });
+  
+  // 10. Promote / Demote Citizen to Sub-Creator (Universe Owner Only)
+  app.post('/api/fields/:fieldId/members/:targetId/role', async (req, res) => {
+    try {
+      const user = await getAuthUser(req);
+      if (!user) return res.status(401).json({ error: 'Unauthorized' });
+      const { fieldId, targetId } = req.params;
+      const nextRole = req.body.role === 'sub_creator' ? 'sub_creator' : 'citizen';
+
+      const { data: myMem } = await supabaseAdmin
+        .from('field_members')
+        .select('role')
+        .eq('field_id', fieldId)
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      if (myMem?.role !== 'owner') return res.status(403).json({ error: 'Only Universe Owner can assign roles' });
+
+      await supabaseAdmin
+        .from('field_members')
+        .update({ role: nextRole })
+        .eq('field_id', fieldId)
+        .eq('user_id', targetId);
+
+      io.emit(`universe:role:${fieldId}`, { targetId, role: nextRole });
+      res.json({ ok: true, role: nextRole });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // 11. Real-Time Live Stage Signaling (Start/End Stage, Raise Hand, Approve Speaker, Live Reactions)
+  app.post('/api/fields/:fieldId/stage', async (req, res) => {
+    try {
+      const user = await getAuthUser(req);
+      if (!user) return res.status(401).json({ error: 'Unauthorized' });
+      const actor = await getActorProfile(user);
+      const { fieldId } = req.params;
+      const { event, targetId, emoji } = req.body;
+
+      io.emit(`universe:stage:${fieldId}`, {
+        event, // 'start' | 'end' | 'raise_hand' | 'lower_hand' | 'promote_speaker' | 'react'
+        actorId: user.id,
+        actorName: actor.display_name,
+        actorAvatar: actor.avatar_url,
+        targetId: targetId || null,
+        emoji: emoji || '🔥',
+        ts: Date.now()
+      });
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
 
   // Expose helper so other routes can emit notifications
   app.locals.notifyXUser = notifyUser;
