@@ -1,4 +1,12 @@
 module.exports = function registerUniverseEconomyRoutes(app, supabaseAdmin, getAuthUser, io) {
+  const GIFT_CATALOG = {
+    rose: { id: 'rose', icon: '🌹', name: 'Velvet Rose', ngn: 200, usd: 1, prestige: 10 },
+    flame: { id: 'flame', icon: '🔥', name: 'Phoenix Flame', ngn: 1000, usd: 3, prestige: 50 },
+    lion: { id: 'lion', icon: '🦁', name: 'Golden Lion', ngn: 5000, usd: 15, prestige: 250 },
+    rocket: { id: 'rocket', icon: '🚀', name: 'Supernova Jet', ngn: 15000, usd: 40, prestige: 800 },
+    crown: { id: 'crown', icon: '👑', name: 'Imperial Crown', ngn: 50000, usd: 120, prestige: 3000 }
+  };
+
   async function creditUserWallet(userId, currency, amount) {
     if (!userId || amount <= 0) return;
     const isUsd = String(currency).toUpperCase() === 'USD';
@@ -27,177 +35,158 @@ module.exports = function registerUniverseEconomyRoutes(app, supabaseAdmin, getA
     }
   }
 
-  // 1. Get Universe Treasury, Pools, Bounties & Current User Wallet
-  app.get('/api/universe-econ/:fieldId/treasury', async (req, res) => {
+  // 1. Private Creator Studio & Earnings Ledger (Visible ONLY to the logged-in user)
+  app.get('/api/creator-studio/me', async (req, res) => {
     try {
       const user = await getAuthUser(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized' });
-      const fieldId = req.params.fieldId;
 
-      const [txRes, bountyRes, walletRes, memRes] = await Promise.all([
-        supabaseAdmin.from('universe_transactions').select('*').eq('field_id', fieldId).order('created_at', { ascending: false }).limit(50),
-        supabaseAdmin.from('universe_bounties').select('*').eq('field_id', fieldId).order('created_at', { ascending: false }),
+      const [walletRes, ownedFieldsRes, memCountRes] = await Promise.all([
         supabaseAdmin.from('universe_wallets').select('*').eq('user_id', user.id).maybeSingle(),
-        supabaseAdmin.from('field_members').select('*').eq('field_id', fieldId).eq('user_id', user.id).maybeSingle()
+        supabaseAdmin.from('fields').select('id, name, member_count').eq('owner_id', user.id),
+        supabaseAdmin.from('field_posts').select('views_count').eq('author_id', user.id)
       ]);
 
-      const txs = txRes.data || [];
-      let totalGrossNgn = 0, founderNgn = 0, govPoolNgn = 0, contribPoolNgn = 0;
-      let totalGrossUsd = 0, founderUsd = 0, govPoolUsd = 0, contribPoolUsd = 0;
+      const ownedFields = ownedFieldsRes.data || [];
+      const fieldIds = ownedFields.map((f) => f.id);
+
+      const { data: myTxs } = fieldIds.length
+        ? await supabaseAdmin.from('universe_transactions').select('*').in('field_id', fieldIds).order('created_at', { ascending: false }).limit(50)
+        : { data: [] };
+
+      const txs = myTxs || [];
+      const breakdown = { gifts_ngn: 0, vip_ngn: 0, ads_ngn: 0, gifts_usd: 0, vip_usd: 0, ads_usd: 0 };
 
       txs.forEach((t) => {
-        if (t.currency === 'USD') {
-          totalGrossUsd += Number(t.gross_amount || 0);
-          founderUsd += Number(t.founder_share || 0);
-          govPoolUsd += Number(t.governor_pool_share || 0);
-          contribPoolUsd += Number(t.contributor_pool_share || 0);
+        const net = Number(t.founder_share || 0);
+        const isUsd = t.currency === 'USD';
+        if (t.tx_type === 'vip_pass') {
+          if (isUsd) breakdown.vip_usd += net; else breakdown.vip_ngn += net;
+        } else if (t.tx_type === 'ad_revenue') {
+          if (isUsd) breakdown.ads_usd += net; else breakdown.ads_ngn += net;
         } else {
-          totalGrossNgn += Number(t.gross_amount || 0);
-          founderNgn += Number(t.founder_share || 0);
-          govPoolNgn += Number(t.governor_pool_share || 0);
-          contribPoolNgn += Number(t.contributor_pool_share || 0);
+          if (isUsd) breakdown.gifts_usd += net; else breakdown.gifts_ngn += net;
         }
       });
 
+      const totalCitizens = ownedFields.reduce((s, f) => s + Number(f.member_count || 1), 0);
+      const totalViews = (memCountRes.data || []).reduce((s, p) => s + Number(p.views_count || 1), 0);
+
       res.json({
-        summary: {
-          ngn: { gross: totalGrossNgn, founder: founderNgn, governorPool: govPoolNgn, contributorPool: contribPoolNgn },
-          usd: { gross: totalGrossUsd, founder: founderUsd, governorPool: govPoolUsd, contributorPool: contribPoolUsd }
+        wallet: walletRes.data || { balance_ngn: 0, balance_usd: 0, total_earned_ngn: 0, total_earned_usd: 0 },
+        breakdown,
+        recentEarnings: txs.map((t) => ({
+          id: t.id,
+          source: t.tx_type,
+          supporter: t.payer_name,
+          net_amount: t.founder_share,
+          currency: t.currency,
+          note: t.note,
+          created_at: t.created_at
+        })),
+        monetizationProgress: {
+          citizens: totalCitizens,
+          citizensTarget: 100,
+          views: totalViews,
+          viewsTarget: 1000,
+          adsUnlocked: totalCitizens >= 100 && totalViews >= 1000
         },
-        transactions: txs,
-        bounties: bountyRes.data || [],
-        myWallet: walletRes.data || { balance_ngn: 0, balance_usd: 0, total_earned_ngn: 0, total_earned_usd: 0 },
-        myMembership: memRes.data || null
+        gifts: Object.values(GIFT_CATALOG)
       });
     } catch (err) {
       res.status(500).json({ error: err.message });
     }
   });
-  // 2. Process VIP Unlock, Drop Unlock, or Creator Tip (75% Founder / 10% Governors / 5% Top Contributors / 10% Platform)
-  app.post('/api/universe-econ/:fieldId/transact', async (req, res) => {
+  // 2. Public Top Supporters Prestige Board (Shows Gift Animals & Prestige — NEVER exposes creator cash balance)
+  app.get('/api/universe-econ/:fieldId/supporters', async (req, res) => {
+    try {
+      const fieldId = req.params.fieldId;
+      const { data: txs } = await supabaseAdmin
+        .from('universe_transactions')
+        .select('payer_id, payer_name, tx_type, note, created_at')
+        .eq('field_id', fieldId)
+        .order('created_at', { ascending: false })
+        .limit(100);
+
+      const board = new Map();
+      (txs || []).forEach((t) => {
+        const cur = board.get(t.payer_id) || { userId: t.payer_id, name: t.payer_name, prestige: 0, lastGift: t.note || '🌹 Velvet Rose' };
+        const giftObj = Object.values(GIFT_CATALOG).find((g) => (t.note || '').includes(g.name));
+        cur.prestige += giftObj ? giftObj.prestige : 25;
+        if (t.note) cur.lastGift = t.note;
+        board.set(t.payer_id, cur);
+      });
+
+      const rankedSupporters = Array.from(board.values())
+        .sort((a, b) => b.prestige - a.prestige)
+        .slice(0, 15)
+        .map((s, idx) => ({
+          ...s,
+          rank: idx + 1,
+          title: s.prestige >= 1000 ? '👑 Imperial Patron' : s.prestige >= 250 ? '🦁 Lion Supporter' : '🌹 Rising Patron'
+        }));
+
+      res.json({ supporters: rankedSupporters, catalog: Object.values(GIFT_CATALOG) });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // 3. Send TikTok-Style Gift or VIP Pass (85% Creator / 15% Super Messenger Platform — optional custom Governor cut)
+  app.post('/api/universe-econ/:fieldId/gift', async (req, res) => {
     try {
       const user = await getAuthUser(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized' });
       const fieldId = req.params.fieldId;
-      const { tx_type, amount, currency, note } = req.body;
-      const gross = Number(amount || 0);
-      if (gross <= 0) return res.status(400).json({ error: 'Valid amount required' });
+      const { giftId, currency, customMessage } = req.body;
 
+      const gift = GIFT_CATALOG[giftId] || GIFT_CATALOG.rose;
       const cur = String(currency || 'NGN').toUpperCase() === 'USD' ? 'USD' : 'NGN';
-      const founderShare = Number((gross * 0.75).toFixed(2));
-      const governorShare = Number((gross * 0.10).toFixed(2));
-      const contributorShare = Number((gross * 0.05).toFixed(2));
-      const platformShare = Number((gross - founderShare - governorShare - contributorShare).toFixed(2));
+      const gross = cur === 'USD' ? gift.usd : gift.ngn;
+
+      const platformShare = Number((gross * 0.15).toFixed(2));
+      const creatorNet = Number((gross - platformShare).toFixed(2));
 
       const meta = user.user_metadata || {};
-      const payerName = meta.full_name || meta.name || user.email?.split('@')[0] || 'Citizen';
+      const senderName = meta.full_name || meta.name || user.email?.split('@')[0] || 'Supporter';
 
-      // Find Founder & Governors to distribute immediate shares
-      const { data: leaders } = await supabaseAdmin
-        .from('field_members')
-        .select('user_id, role')
-        .eq('field_id', fieldId)
-        .in('role', ['owner', 'sub_creator', 'governor']);
-
-      const founder = (leaders || []).find((l) => l.role === 'owner');
-      const governors = (leaders || []).filter((l) => l.role === 'sub_creator' || l.role === 'governor');
-
-      if (founder) await creditUserWallet(founder.user_id, cur, founderShare);
-      if (governors.length > 0) {
-        const eachGov = Number((governorShare / governors.length).toFixed(2));
-        for (const g of governors) await creditUserWallet(g.user_id, cur, eachGov);
-      } else if (founder) {
-        await creditUserWallet(founder.user_id, cur, governorShare);
+      const { data: field } = await supabaseAdmin.from('fields').select('owner_id').eq('id', fieldId).single();
+      if (field?.owner_id) {
+        await creditUserWallet(field.owner_id, cur, creatorNet);
       }
 
-      // Grant VIP status & +40 XP if purchasing VIP Pass
-      if (tx_type === 'vip_pass') {
-        const nextExpiry = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-        await supabaseAdmin
-          .from('field_members')
-          .update({ is_vip: true, vip_expires_at: nextExpiry })
-          .eq('field_id', fieldId)
-          .eq('user_id', user.id);
-      }
+      const giftLabel = `${gift.icon} ${gift.name}${customMessage ? ` — "${customMessage.trim()}"` : ''}`;
 
       const { data: txRow, error } = await supabaseAdmin
         .from('universe_transactions')
         .insert([{
           field_id: fieldId,
           payer_id: user.id,
-          payer_name: payerName,
-          tx_type: tx_type || 'tip',
+          payer_name: senderName,
+          tx_type: 'gift',
           currency: cur,
           gross_amount: gross,
-          founder_share: founderShare,
-          governor_pool_share: governorShare,
-          contributor_pool_share: contributorShare,
+          founder_share: creatorNet,
+          governor_pool_share: 0,
+          contributor_pool_share: 0,
           platform_share: platformShare,
-          note: (note || '').trim()
+          note: giftLabel
         }])
         .select()
         .single();
 
       if (error) return res.status(500).json({ error: error.message });
-      io.emit(`universe:treasury:${fieldId}`, txRow);
-      res.json({ ok: true, transaction: txRow });
-    } catch (err) {
-      res.status(500).json({ error: err.message });
-    }
-  });
 
-  // 3. Create & Award Community Bounties (Rewarding Top Contributors)
-  app.post('/api/universe-econ/:fieldId/bounties', async (req, res) => {
-    try {
-      const user = await getAuthUser(req);
-      if (!user) return res.status(401).json({ error: 'Unauthorized' });
-      const fieldId = req.params.fieldId;
-      const { title, reward_amount, currency } = req.body;
-      if (!title?.trim() || Number(reward_amount) <= 0) return res.status(400).json({ error: 'Bounty title and reward required' });
+      // Broadcast celebratory gift animation to everyone in the Universe (shows gift animal, NOT creator wallet)
+      io.emit(`universe:gift:${fieldId}`, {
+        senderName,
+        giftIcon: gift.icon,
+        giftName: gift.name,
+        prestige: gift.prestige,
+        message: customMessage || ''
+      });
 
-      const { data, error } = await supabaseAdmin
-        .from('universe_bounties')
-        .insert([{
-          field_id: fieldId,
-          creator_id: user.id,
-          title: title.trim(),
-          reward_amount: Number(reward_amount),
-          currency: String(currency || 'NGN').toUpperCase() === 'USD' ? 'USD' : 'NGN',
-          status: 'open'
-        }])
-        .select()
-        .single();
-
-      if (error) return res.status(500).json({ error: error.message });
-      res.json(data);
-    } catch (err) {
-      res.status(500).json({ error: err.message });
-    }
-  });
-
-  app.post('/api/universe-econ/:fieldId/bounties/:bountyId/award', async (req, res) => {
-    try {
-      const user = await getAuthUser(req);
-      if (!user) return res.status(401).json({ error: 'Unauthorized' });
-      const { fieldId, bountyId } = req.params;
-      const { winnerId, winnerName } = req.body;
-
-      const { data: bounty } = await supabaseAdmin
-        .from('universe_bounties')
-        .select('*')
-        .eq('id', bountyId)
-        .eq('field_id', fieldId)
-        .single();
-
-      if (!bounty || bounty.status === 'awarded') return res.status(400).json({ error: 'Bounty already awarded or missing' });
-
-      await creditUserWallet(winnerId, bounty.currency, Number(bounty.reward_amount));
-      await supabaseAdmin
-        .from('universe_bounties')
-        .update({ status: 'awarded', winner_id: winnerId, winner_name: winnerName || 'Contributor' })
-        .eq('id', bountyId);
-
-      res.json({ ok: true });
+      res.json({ ok: true, gift, tx: txRow });
     } catch (err) {
       res.status(500).json({ error: err.message });
     }
