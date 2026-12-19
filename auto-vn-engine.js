@@ -8,17 +8,36 @@
   let analyser = null;
   let rafId = null;
   let recorder = null;
+  let recStream = null;
   let chunks = [];
   let recordStartTime = 0;
+  let trackedConvoId = "";
 
   // Acoustic & Privacy Thresholds
   let noiseFloor = 0.015;
   let speechFrames = 0;
   let lastSpeechAt = 0;
   let lastActivityAt = 0;
-  const SILENCE_SEND_MS = 1400;      // 1.4s pause after speaking -> auto-send
-  const PRIVACY_SHUTOFF_MS = 25000;  // 25s total silence -> auto turn off mic
-  const MIN_CLIP_MS = 850;           // Ignore accidental < 0.85s coughs/clicks
+  const SILENCE_SEND_MS = 1400;
+  const PRIVACY_SHUTOFF_MS = 25000;
+  const MIN_CLIP_MS = 700;
+
+  // Passively capture active conversation ID whenever user opens or loads a chat
+  const origFetch = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+    const url = typeof input === "string" ? input : (input?.url || "");
+    const m = url.match(/\/api\/(?:conversations|chats)\/([a-zA-Z0-9_-]{8,})/);
+    if (m && m[1]) trackedConvoId = m[1];
+    return origFetch(input, init);
+  };
+
+  function resolveActiveConvoId() {
+    if (trackedConvoId) return trackedConvoId;
+    if (typeof activeConvoId !== "undefined" && activeConvoId) return activeConvoId;
+    if (window.activeConvoId) return window.activeConvoId;
+    const activeRow = document.querySelector("[data-convo-id].active, [data-chat-id].active, .chat-item.active");
+    return activeRow?.dataset?.convoId || activeRow?.dataset?.chatId || "";
+  }
 
   function getAuthHeaders(extra = {}) {
     const headers = { ...extra };
@@ -39,7 +58,7 @@
     if (!toast) {
       toast = document.createElement("div");
       toast.id = "avn-toast";
-      toast.style.cssText = "position:fixed;top:68px;left:50%;transform:translateX(-50%);z-index:4700;padding:7px 14px;border-radius:999px;background:rgba(8,18,28,0.92);color:#38bdf8;border:1px solid rgba(56,189,248,0.35);font-size:12px;font-weight:800;pointer-events:none;transition:opacity 0.25s;";
+      toast.style.cssText = "position:fixed;top:68px;left:50%;transform:translateX(-50%);z-index:4700;padding:7px 14px;border-radius:999px;background:rgba(8,18,28,0.94);color:#38bdf8;border:1px solid rgba(56,189,248,0.35);font-size:12px;font-weight:800;pointer-events:none;transition:opacity 0.25s;";
       document.body.appendChild(toast);
     }
     toast.textContent = msg;
@@ -65,40 +84,24 @@
       if (!el) return;
       el.classList.toggle("on", avnActive);
       el.textContent = idx === 0 ? fullTxt : shortTxt;
-      if (avnState === "RECORDING") {
-        el.style.background = "#ef4444";
-        el.style.color = "#fff";
-      } else if (avnActive) {
-        el.style.background = "";
-        el.style.color = "";
-      } else {
-        el.style.background = "";
-        el.style.color = "";
-      }
+      el.style.background = avnState === "RECORDING" ? "#ef4444" : "";
+      el.style.color = avnState === "RECORDING" ? "#fff" : "";
     });
   }
 
-  function resolveActiveConvoId() {
-    if (typeof activeConvoId !== "undefined" && activeConvoId) return activeConvoId;
-    if (window.activeConvoId) return window.activeConvoId;
-    const activeRow = document.querySelector(".chat-item.active, [data-convo-id].active");
-    return activeRow?.dataset?.convoId || "";
-  }
-
-  // Reliable Upload + Direct Chat Message Dispatch (Fixes stuck spinner)
   async function uploadAndSendVoiceNote(blob, durationSec) {
     const convoId = resolveActiveConvoId();
     if (!convoId) {
-      showAvnToast("Open a chat first to send Auto VN");
+      showAvnToast("Tap a chat first so Auto VN knows who to send to");
       return;
     }
 
     try {
       const fd = new FormData();
-      const ext = blob.type.includes("mp4") ? "m4a" : "webm";
+      const ext = (blob.type || "").includes("mp4") ? "m4a" : "webm";
       fd.append("media", blob, `autovn-${Date.now()}.${ext}`);
 
-      const upRes = await fetch("/api/upload", {
+      const upRes = await origFetch("/api/upload", {
         method: "POST",
         headers: getAuthHeaders(),
         body: fd
@@ -106,10 +109,9 @@
       const upData = await upRes.json();
       if (!upRes.ok || !upData.url) throw new Error(upData.error || "Upload failed");
 
-      // Send voice message through active Socket.io or REST messages endpoint
-      const msgPayload = {
-        convoId,
+      const payload = {
         conversation_id: convoId,
+        convoId,
         type: "voice",
         media_type: "voice",
         media_url: upData.url,
@@ -118,45 +120,58 @@
         content: ""
       };
 
-      const sock = window.socket || (typeof socket !== "undefined" ? socket : null);
-      if (sock && sock.connected) {
-        sock.emit("send_message", msgPayload);
-        sock.emit("message:send", msgPayload);
-      } else {
-        await fetch(`/api/conversations/${convoId}/messages`, {
+      // Send via REST endpoint so it persists immediately and broadcasts over Socket.io
+      const msgRes = await origFetch(`/api/conversations/${convoId}/messages`, {
+        method: "POST",
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(payload)
+      });
+
+      if (!msgRes.ok) {
+        // Fallback to /api/messages if your app.js uses flat /api/messages
+        await origFetch("/api/messages", {
           method: "POST",
           headers: getAuthHeaders({ "Content-Type": "application/json" }),
-          body: JSON.stringify(msgPayload)
+          body: JSON.stringify(payload)
         });
       }
+
+      showAvnToast(`✅ Voice note sent (${durationSec}s)`);
     } catch (err) {
-      showAvnToast("VN send retry: " + err.message);
+      showAvnToast("⚠️ VN error: " + err.message);
     }
   }
   function startSegmentRecording() {
     if (!micStream || (recorder && recorder.state === "recording")) return;
     chunks = [];
     recordStartTime = Date.now();
+
+    // Clone the mic stream so AudioContext analysis never blocks MediaRecorder data chunks
+    recStream = micStream.clone();
     const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find(m => MediaRecorder.isTypeSupported(m)) || "";
-    recorder = mime ? new MediaRecorder(micStream, { mimeType: mime }) : new MediaRecorder(micStream);
+    recorder = mime ? new MediaRecorder(recStream, { mimeType: mime }) : new MediaRecorder(recStream);
 
     recorder.ondataavailable = ev => {
       if (ev.data && ev.data.size > 0) chunks.push(ev.data);
     };
 
     recorder.onstop = async () => {
+      if (recStream) {
+        recStream.getTracks().forEach(t => t.stop());
+        recStream = null;
+      }
+
       const elapsedMs = Date.now() - recordStartTime;
       const durationSec = Math.max(1, Math.round(elapsedMs / 1000));
       const blob = new Blob(chunks, { type: mime || "audio/webm" });
       chunks = [];
 
-      if (elapsedMs >= MIN_CLIP_MS && blob.size > 800) {
+      if (elapsedMs >= MIN_CLIP_MS && blob.size > 100) {
         avnState = avnActive ? "SENDING" : "OFF";
         updateAvnButtons();
         await uploadAndSendVoiceNote(blob, durationSec);
       }
 
-      // Immediately re-arm for continuous hands-free conversation
       if (avnActive) {
         avnState = "LISTENING";
         speechFrames = 0;
@@ -168,7 +183,7 @@
       }
     };
 
-    recorder.start(200);
+    recorder.start(150);
     avnState = "RECORDING";
     lastSpeechAt = Date.now();
     updateAvnButtons();
@@ -184,6 +199,10 @@
     if (recorder && recorder.state === "recording") {
       try { recorder.stop(); } catch (_) {}
     }
+    if (recStream) {
+      recStream.getTracks().forEach(t => t.stop());
+      recStream = null;
+    }
     if (micStream) {
       micStream.getTracks().forEach(t => t.stop());
       micStream = null;
@@ -197,11 +216,6 @@
   }
 
   async function startHandsFreeMode() {
-    if (!resolveActiveConvoId()) {
-      showAvnToast("Open a chat conversation first");
-      return;
-    }
-
     try {
       micStream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -219,8 +233,9 @@
     avnState = "CALIBRATING";
     updateAvnButtons();
 
-    // Vocal-band bandpass filter (300Hz - 3400Hz) strips fan/engine rumble & hiss
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") await audioCtx.resume();
+
     const source = audioCtx.createMediaStreamSource(micStream);
     const bandpass = audioCtx.createBiquadFilter();
     bandpass.type = "bandpass";
@@ -240,7 +255,6 @@
     function monitorVoiceLoop() {
       if (!avnActive || !analyser) return;
 
-      // Suppress mic trigger while partner's incoming voice note is auto-playing
       const playingAudio = Array.from(document.querySelectorAll("audio")).find(a => !a.paused && !a.ended);
       if (playingAudio) {
         if (avnState === "LISTENING") {
@@ -264,7 +278,6 @@
       const rms = Math.sqrt(sumSq / dataArr.length);
       const now = Date.now();
 
-      // Phase 1: 550ms Ambient Noise Floor Calibration
       if (avnState === "CALIBRATING") {
         calibSamples.push(rms);
         if (now - calibStart >= 550) {
@@ -285,15 +298,13 @@
       if (avnState === "LISTENING") {
         if (isHumanVoice) {
           speechFrames++;
-          // Require ~220ms (13 frames) of sustained vocal energy to reject claps/clicks
-          if (speechFrames >= 13) {
+          if (speechFrames >= 12) {
             speechFrames = 0;
             lastActivityAt = now;
             startSegmentRecording();
           }
         } else {
           speechFrames = Math.max(0, speechFrames - 1);
-          // Privacy Auto-Shutoff after 25s of inactivity
           if (now - lastActivityAt >= PRIVACY_SHUTOFF_MS) {
             stopHandsFreeMode("🔒 Auto VN turned off after 25s of silence");
             return;
@@ -316,7 +327,6 @@
     rafId = requestAnimationFrame(monitorVoiceLoop);
   }
 
-  // Intercept both Auto VN buttons cleanly
   document.addEventListener("click", e => {
     const trigger = e.target.closest("#handsfree-toggle-btn, #quick-autovn-btn");
     if (!trigger) return;
@@ -329,14 +339,12 @@
     }
   }, true);
 
-  // Privacy Kill-Switch: Immediately cut microphone when locking screen or switching apps
   document.addEventListener("visibilitychange", () => {
     if (document.hidden && avnActive) {
       stopHandsFreeMode("🔒 Auto VN paused (app backgrounded)");
     }
   });
 
-  // Auto-Play Incoming Voice Notes when Hands-Free Auto VN is Active
   const seenAudios = new WeakSet();
   setInterval(() => {
     if (!avnActive) return;
