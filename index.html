@@ -2268,31 +2268,151 @@ function startSoundFrequencySpectrum(stream) {
   inputPill.style.display = 'none';
   recBar.style.display = 'flex';
   recStartTime = 0;
-  timerEl.textContent = '0:00';
+  timerEl.textContent = handsFreeMode ? 'Calibrating...' : '0:00';
   silenceFrames = 0;
   speechDetectedInUtterance = false;
   isCurrentlyCapturingSpeech = !handsFreeMode;
+
   recTimerInterval = setInterval(() => {
     if (isVnPaused) return;
     if (!handsFreeMode || isCurrentlyCapturingSpeech) {
       recStartTime += 1;
       timerEl.textContent = formatSeconds(recStartTime);
-    } else {
+    } else if (timerEl.textContent !== 'Calibrating...') {
       timerEl.textContent = 'Listening...';
     }
   }, 1000);
+
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
-  if (AudioCtx) {
-    try {
-      audioCtx = new AudioCtx();
-      const source = audioCtx.createMediaStreamSource(stream);
-      analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 64;
-      source.connect(analyser);
-    } catch (_) {
-      analyser = null;
+  if (!AudioCtx) return;
+
+  try {
+    audioCtx = new AudioCtx();
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    const source = audioCtx.createMediaStreamSource(stream);
+
+    // Bandpass filter tuned to human vocal cords (300Hz - 3400Hz) to reject background rumble/hiss
+    const vocalFilter = audioCtx.createBiquadFilter();
+    vocalFilter.type = 'bandpass';
+    vocalFilter.frequency.value = 1200;
+    vocalFilter.Q.value = 0.7;
+
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 256;
+    source.connect(vocalFilter);
+    vocalFilter.connect(analyser);
+
+    const ctx2d = canvas ? canvas.getContext('2d') : null;
+    const freqData = new Uint8Array(analyser.frequencyBinCount);
+    const timeData = new Uint8Array(analyser.fftSize);
+
+    let noiseFloor = 0.015;
+    let calibSamples = [];
+    const startedAt = Date.now();
+    let lastSpeechAt = Date.now();
+    let lastActivityAt = Date.now();
+    let onsetFrames = 0;
+
+    function drawAndDetect() {
+      if (!analyser || !mediaRecorder || mediaRecorder.state === 'inactive') return;
+
+      analyser.getByteFrequencyData(freqData);
+      analyser.getByteTimeDomainData(timeData);
+
+      // Draw live waveform bars on #sound-freq-canvas
+      if (ctx2d && canvas) {
+        const w = canvas.width || 160;
+        const h = canvas.height || 28;
+        ctx2d.clearRect(0, 0, w, h);
+        const barCount = 24;
+        const step = Math.max(1, Math.floor(freqData.length / barCount));
+        const barW = Math.max(2, (w / barCount) - 2);
+        for (let i = 0; i < barCount; i++) {
+          const val = freqData[i * step] / 255;
+          const barH = Math.max(3, val * h * 0.92);
+          ctx2d.fillStyle = isCurrentlyCapturingSpeech ? '#38bdf8' : 'rgba(148,163,184,0.45)';
+          ctx2d.fillRect(i * (barW + 2), (h - barH) / 2, barW, barH);
+        }
+      }
+
+      if (handsFreeMode && !isVnPaused) {
+        // Suppress trigger while partner's voice note is playing aloud
+        const partnerSpeaking = Array.from(document.querySelectorAll('audio')).some(a => !a.paused && !a.ended);
+        if (partnerSpeaking) {
+          lastActivityAt = Date.now();
+          timerEl.textContent = '🔊 Replying...';
+          freqAnimId = requestAnimationFrame(drawAndDetect);
+          return;
+        }
+
+        let sumSq = 0;
+        for (let i = 0; i < timeData.length; i++) {
+          const n = (timeData[i] - 128) / 128;
+          sumSq += n * n;
+        }
+        const rms = Math.sqrt(sumSq / timeData.length);
+        const now = Date.now();
+
+        // 1. Calibrate ambient room noise for the first 500ms
+        if (now - startedAt < 500) {
+          calibSamples.push(rms);
+          if (calibSamples.length > 0) {
+            const avg = calibSamples.reduce((a, b) => a + b, 0) / calibSamples.length;
+            noiseFloor = Math.max(0.014, Math.min(0.06, avg));
+          }
+          freqAnimId = requestAnimationFrame(drawAndDetect);
+          return;
+        }
+
+        const threshold = noiseFloor * 2.1 + 0.012;
+        const isVoice = rms > threshold;
+
+        if (!isCurrentlyCapturingSpeech) {
+          if (timerEl.textContent === 'Calibrating...') timerEl.textContent = 'Listening...';
+          if (isVoice) {
+            onsetFrames++;
+            // Require ~200ms of sustained human speech before capturing
+            if (onsetFrames >= 12) {
+              isCurrentlyCapturingSpeech = true;
+              speechDetectedInUtterance = true;
+              lastSpeechAt = now;
+              lastActivityAt = now;
+              recStartTime = 0;
+              timerEl.textContent = '0:00';
+            }
+          } else {
+            onsetFrames = Math.max(0, onsetFrames - 1);
+            // Privacy Auto-Shutoff after 25 seconds of silence
+            if (now - lastActivityAt >= 25000) {
+              if (typeof toggleHandsFreeLoop === 'function' && handsFreeMode) toggleHandsFreeLoop();
+              showPopupNotification('Auto VN Paused', 'Microphone turned off automatically after 25s of silence.');
+              return;
+            }
+          }
+        } else {
+          if (isVoice) {
+            lastSpeechAt = now;
+            lastActivityAt = now;
+          } else if (now - lastSpeechAt >= 1400) {
+            // 1.4s pause after speaking -> auto-send & re-arm
+            shouldAutoSendVn = true;
+            if (mediaRecorder && mediaRecorder.state === 'recording') {
+              mediaRecorder.stop();
+            }
+            return;
+          }
+        }
+      }
+
+      freqAnimId = requestAnimationFrame(drawAndDetect);
     }
+
+    freqAnimId = requestAnimationFrame(drawAndDetect);
+  } catch (_) {
+    analyser = null;
   }
+}
+
   const drawSpectrum = () => {
     freqRafId = requestAnimationFrame(drawSpectrum);
     const w = canvas.clientWidth || 120;
@@ -2666,12 +2786,22 @@ async function optimisticUploadAndSend(fileBlob, filename, forcedType, captionTe
 
   renderMessage(optimistic, true);
   if (activePeer) updateSidebarPreview(activePeer.id, optimistic);
-  try {
+    try {
     const formData = new FormData();
     formData.append('media', fileBlob, filename);
-    const res = await api('/api/upload', { method: 'POST', body: formData });
-    if (res.error) throw new Error(res.error);
+
+    const headers = {};
+    try {
+      const { data: sessData } = await supabaseClient.auth.getSession();
+      const token = sessData?.session?.access_token;
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+    } catch (_) {}
+
+    const rawRes = await fetch('/api/upload', { method: 'POST', headers, body: formData });
+    const res = await rawRes.json();
+    if (!rawRes.ok || res.error || !res.url) throw new Error(res.error || 'Upload failed');
     if (res.id) downloadedMediaIds.add(res.id);
+
     socket.emit('message:send', {
       clientMsgId,
       conversationId: activeConvoId,
@@ -5015,7 +5145,6 @@ boot();
 <script src="/universe-economy.js"></script>
 <script src="/webrtc-calls.js"></script>
 <script src="/launch-flags.js"></script>
-<script src="/auto-vn-engine.js"></script>
 
 </body>
 </html>
