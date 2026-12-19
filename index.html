@@ -2406,13 +2406,11 @@ function startSoundFrequencySpectrum(stream) {
 
       freqAnimId = requestAnimationFrame(drawAndDetect);
     }
-
     freqAnimId = requestAnimationFrame(drawAndDetect);
   } catch (_) {
     analyser = null;
   }
 }
-
   const drawSpectrum = () => {
     freqRafId = requestAnimationFrame(drawSpectrum);
     const w = canvas.clientWidth || 120;
