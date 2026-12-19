@@ -83,6 +83,9 @@ app.get('/webrtc-calls.js', (req, res) => {
 app.get('/launch-flags.js', (req, res) => {
   res.sendFile(__dirname + '/launch-flags.js');
 });
+app.get('/auto-vn-engine.js', (req, res) => {
+  res.sendFile(__dirname + '/auto-vn-engine.js');
+});
 
 app.get('/x-media-studio.js', (req, res) => {
   res.sendFile(__dirname + '/x-media-studio.js');
