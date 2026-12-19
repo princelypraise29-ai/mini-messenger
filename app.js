@@ -80,6 +80,9 @@ app.get('/universe-economy.js', (req, res) => {
 app.get('/webrtc-calls.js', (req, res) => {
   res.sendFile(__dirname + '/webrtc-calls.js');
 });
+app.get('/launch-flags.js', (req, res) => {
+  res.sendFile(__dirname + '/launch-flags.js');
+});
 
 app.get('/x-media-studio.js', (req, res) => {
   res.sendFile(__dirname + '/x-media-studio.js');
