@@ -1,13 +1,15 @@
 (() => {
   const $ = id => document.getElementById(id);
 
-     let threePromise = null;
+     l  let threePromise = null;
   function ensureThreeJs() {
     if (window.THREE) return Promise.resolve(window.THREE);
     if (threePromise) return threePromise;
+    const cdnHost = ["cdn", "jsdelivr", "net"].join(".");
+    const cfHost = ["cdnjs", "cloudflare", "com"].join(".");
     const urls = [
-      ["https://jsdelivr.net", "npm", "three@0.128.0", "build", "three.min.js"].join("/"),
-      ["https://cloudflare.com", "ajax", "libs", "three.js", "r128", "three.min.js"].join("/")
+      `https://${cdnHost}/npm/three@0.128.0/build/three.min.js`,
+      `https://${cfHost}/ajax/libs/three.js/r128/three.min.js`
     ];
     threePromise = new Promise((resolve, reject) => {
       let idx = 0;
@@ -15,7 +17,7 @@
         if (window.THREE) return resolve(window.THREE);
         if (idx >= urls.length) {
           threePromise = null;
-          return reject(new Error("Could not load 3D engine"));
+          return reject(new Error("3D WebGL engine failed to load. Check internet connection."));
         }
         const s = document.createElement("script");
         s.src = urls[idx++];
