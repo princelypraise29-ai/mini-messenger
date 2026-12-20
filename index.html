@@ -2374,7 +2374,6 @@ function startSoundFrequencySpectrum(stream) {
         if (isVoice) {
           onsetFrames++;
           if (onsetFrames >= 12) {
-            audioChunks = [];
             recStartTime = 0;
             isCurrentlyCapturingSpeech = true;
             speechDetectedInUtterance = true;
