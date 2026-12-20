@@ -536,19 +536,26 @@
 
   window.openAvatar3DLounge = openAvatar3DLounge;
 
+    // Inject "🧍‍♂️ 3D" button directly into the active DM top header bar
   setInterval(() => {
-    const header = document.querySelector("#chat-header, .chat-header, #active-chat-header");
+    const composer = $("composer-input-pill");
+    const chatPanel = composer?.closest("section, .chat-panel, #chat-view, main > div:last-child");
+    if (!chatPanel || chatPanel.offsetParent === null) return;
+
+    const header = chatPanel.querySelector("header, .chat-top, .ios-nav, div:first-child");
     if (!header || $("a3d-dm-launch-btn")) return;
+
     const btn = document.createElement("button");
     btn.id = "a3d-dm-launch-btn";
     btn.type = "button";
-    btn.className = "xf-glass-btn active";
-    btn.style.cssText = "padding:5px 10px;font-size:11.5px;margin-left:6px;background:linear-gradient(135deg,#8b5cf6,#38bdf8);border:0;";
+    btn.style.cssText = "padding:6px 11px;border-radius:999px;font-size:11.5px;font-weight:850;color:#fff;background:linear-gradient(135deg,#8b5cf6,#38bdf8);border:0;cursor:pointer;margin-left:auto;margin-right:6px;flex-shrink:0;box-shadow:0 4px 12px rgba(139,92,246,0.35);";
     btn.textContent = "🧍‍♂️ 3D";
     btn.onclick = () => {
-      const pName = header.querySelector("strong, h3, .chat-title")?.textContent?.trim() || "Partner";
+      const pName = (header.querySelector("strong, h2, h3, .chat-title, span")?.textContent || "Partner").trim();
       openAvatar3DLounge(trackedConvoId, pName);
     };
     header.appendChild(btn);
-  }, 500);
+  }, 400);
+})();
+
 })();
