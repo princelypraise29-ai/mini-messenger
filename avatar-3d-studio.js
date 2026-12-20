@@ -1,34 +1,17 @@
 (() => {
   const $ = id => document.getElementById(id);
 
-     l  let threePromise = null;
-  function ensureThreeJs() {
+       function ensureThreeJs() {
     if (window.THREE) return Promise.resolve(window.THREE);
-    if (threePromise) return threePromise;
-    const cdnHost = ["cdn", "jsdelivr", "net"].join(".");
-    const cfHost = ["cdnjs", "cloudflare", "com"].join(".");
-    const urls = [
-      `https://${cdnHost}/npm/three@0.128.0/build/three.min.js`,
-      `https://${cfHost}/ajax/libs/three.js/r128/three.min.js`
-    ];
-    threePromise = new Promise((resolve, reject) => {
-      let idx = 0;
-      const tryNext = () => {
-        if (window.THREE) return resolve(window.THREE);
-        if (idx >= urls.length) {
-          threePromise = null;
-          return reject(new Error("3D WebGL engine failed to load. Check internet connection."));
-        }
-        const s = document.createElement("script");
-        s.src = urls[idx++];
-        s.onload = () => (window.THREE ? resolve(window.THREE) : tryNext());
-        s.onerror = tryNext;
-        document.head.appendChild(s);
-      };
-      tryNext();
+    return new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "/vendor/three.min.js";
+      s.onload = () => (window.THREE ? resolve(window.THREE) : reject(new Error("3D engine unavailable")));
+      s.onerror = () => reject(new Error("Failed to load /vendor/three.min.js"));
+      document.head.appendChild(s);
     });
-    return threePromise;
   }
+
 
 
   let myAvatarConfig = {
