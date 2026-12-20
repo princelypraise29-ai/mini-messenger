@@ -103,6 +103,10 @@ app.get('/', (req, res) => {
 app.get('/avatar-3d-studio.js', (req, res) => {
   res.sendFile(__dirname + '/avatar-3d-studio.js');
 });
+app.get('/avatar-3d-worlds.js', (req, res) => {
+  res.sendFile(__dirname + '/avatar-3d-worlds.js');
+});
+
 app.get('/vendor/three.min.js', (req, res) => {
   res.sendFile(require('path').join(__dirname, 'node_modules/three/build/three.min.js'));
 });
