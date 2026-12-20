@@ -1,19 +1,33 @@
 (() => {
   const $ = id => document.getElementById(id);
 
-  let threePromise = null;
+    let threePromise = null;
   function ensureThreeJs() {
     if (window.THREE) return Promise.resolve(window.THREE);
     if (threePromise) return threePromise;
+    const urls = [
+      ["https://jsdelivr.net", "npm", "three@0.128.0", "build", "three.min.js"].join("/"),
+      ["https://cloudflare.com", "ajax", "libs", "three.js", "r128", "three.min.js"].join("/")
+    ];
     threePromise = new Promise((resolve, reject) => {
-      const s = document.createElement("script");
-      s.src = "https://jsdelivr.net";
-      s.onload = () => resolve(window.THREE);
-      s.onerror = () => reject(new Error("Failed to load 3D engine"));
-      document.head.appendChild(s);
+      let idx = 0;
+      const tryNext = () => {
+        if (window.THREE) return resolve(window.THREE);
+        if (idx >= urls.length) {
+          threePromise = null;
+          return reject(new Error("Could not load 3D engine"));
+        }
+        const s = document.createElement("script");
+        s.src = urls[idx++];
+        s.onload = () => (window.THREE ? resolve(window.THREE) : tryNext());
+        s.onerror = tryNext;
+        document.head.appendChild(s);
+      };
+      tryNext();
     });
     return threePromise;
   }
+
 
   let myAvatarConfig = {
     skin: "#c68642",
