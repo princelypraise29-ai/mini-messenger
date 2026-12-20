@@ -100,6 +100,9 @@ app.get('/status-dock.js', (req, res) => {
 app.get('/', (req, res) => {
   res.sendFile(__dirname + '/index.html');
 });
+app.get('/avatar-3d-studio.js', (req, res) => {
+  res.sendFile(__dirname + '/avatar-3d-studio.js');
+});
 
 app.post('/api/upload', upload.single('media'), async (req, res) => {
   try {
