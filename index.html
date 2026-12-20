@@ -2338,15 +2338,7 @@ function startSoundFrequencySpectrum(stream) {
         ctx.fillRect(i * (barW + 2), (h - barH) / 2, barW, barH);
       }
 
-      if (!handsFreeMode) return;
-
-      // Pause trigger while partner's voice note is playing aloud
-      const partnerSpeaking = Array.from(document.querySelectorAll('audio')).some(a => !a.paused && !a.ended);
-      if (partnerSpeaking) {
-        lastActivityAt = Date.now();
-        timerEl.textContent = '🔊 Replying...';
-        return;
-      }
+            if (!handsFreeMode) return;
 
       let sumSq = 0;
       for (let i = 0; i < timeData.length; i++) {
@@ -2356,7 +2348,7 @@ function startSoundFrequencySpectrum(stream) {
       const rms = Math.sqrt(sumSq / timeData.length);
       const now = Date.now();
 
-      // 500ms ambient noise floor calibration
+      // 1. 500ms ambient noise floor calibration
       if (now - startedAt < 500) {
         calibSamples.push(rms);
         const avg = calibSamples.reduce((a, b) => a + b, 0) / calibSamples.length;
@@ -2364,16 +2356,32 @@ function startSoundFrequencySpectrum(stream) {
         return;
       }
 
-     const startThreshold = noiseFloor * 2.1 + 0.012;
-     const holdThreshold = noiseFloor * 1.45 + 0.006;
-     const isVoice = isCurrentlyCapturingSpeech ? (rms > holdThreshold) : (rms > startThreshold);
-
+      const activeIncomingAudio = Array.from(document.querySelectorAll('audio')).find(a => !a.paused && !a.ended);
+      const startThreshold = activeIncomingAudio
+        ? (noiseFloor * 2.8 + 0.022) // Higher barge-in threshold prevents speaker echo false triggers
+        : (noiseFloor * 2.1 + 0.012);
+      const holdThreshold = noiseFloor * 1.45 + 0.006;
+      const isVoice = isCurrentlyCapturingSpeech ? (rms > holdThreshold) : (rms > startThreshold);
 
       if (!isCurrentlyCapturingSpeech) {
-        if (timerEl.textContent === 'Calibrating...') timerEl.textContent = 'Listening...';
+        if (activeIncomingAudio) {
+          lastActivityAt = now;
+          timerEl.textContent = '🔊 Playing...';
+        } else if (timerEl.textContent === 'Calibrating...' || timerEl.textContent === '🔊 Playing...') {
+          timerEl.textContent = 'Listening...';
+        }
+
         if (isVoice) {
           onsetFrames++;
           if (onsetFrames >= 12) {
+            // Barge-In: Immediately pause any playing incoming voice note so user can speak
+            document.querySelectorAll('audio').forEach(a => {
+              if (!a.paused && !a.ended) {
+                a.dataset.avnPausedBySpeech = '1';
+                a.pause();
+              }
+            });
+
             recStartTime = 0;
             isCurrentlyCapturingSpeech = true;
             speechDetectedInUtterance = true;
@@ -2384,7 +2392,7 @@ function startSoundFrequencySpectrum(stream) {
           }
         } else {
           onsetFrames = Math.max(0, onsetFrames - 1);
-          // Privacy auto-shutoff after 25s of silence
+          // Privacy Auto-Shutoff after 25s of silence
           if (now - lastActivityAt >= 25000) {
             if (typeof toggleHandsFreeLoop === 'function' && handsFreeMode) toggleHandsFreeLoop();
             showPopupNotification('Auto VN Paused', 'Microphone turned off after 25s of silence.');
@@ -2409,7 +2417,37 @@ function startSoundFrequencySpectrum(stream) {
   }
 }
 
+
 function stopSoundFrequencySpectrum() {
+  // Hands-Free Incoming Voice Note Queue & Auto-Resume Engine
+const avnPlayedSet = new WeakSet();
+setInterval(() => {
+  if (!handsFreeMode || isVnPaused) return;
+  if (isCurrentlyCapturingSpeech) return; // Wait until user finishes speaking & sending
+
+  const allAudios = Array.from(document.querySelectorAll('#messages audio, .messages audio, audio'));
+  if (!allAudios.length) return;
+
+  // 1. If a voice note was paused mid-play because user started speaking, resume it first
+  const interrupted = allAudios.find(a => a.dataset.avnPausedBySpeech === '1' && a.paused && !a.ended);
+  if (interrupted) {
+    delete interrupted.dataset.avnPausedBySpeech;
+    interrupted.play().catch(() => {});
+    return;
+  }
+
+  // 2. Auto-play newly arrived incoming voice notes sequentially
+  const isAnyPlaying = allAudios.some(a => !a.paused && !a.ended);
+  if (isAnyPlaying) return;
+
+  const latest = allAudios[allAudios.length - 1];
+  const isOutgoing = Boolean(latest.closest('.mine, .sent, [data-mine="true"]'));
+  if (latest && !isOutgoing && !avnPlayedSet.has(latest)) {
+    avnPlayedSet.add(latest);
+    latest.play().catch(() => {});
+  }
+}, 450);
+
   if (freqRafId) cancelAnimationFrame(freqRafId);
   freqRafId = null;
   if (recTimerInterval) clearInterval(recTimerInterval);
@@ -2427,7 +2465,10 @@ function stopSoundFrequencySpectrum() {
 async function beginVoiceRecording(streamOverride = null) {
   if (!activeConvoId) return;
   try {
-    const stream = streamOverride || await navigator.mediaDevices.getUserMedia({ audio: true });
+    const stream = streamOverride || await navigator.mediaDevices.getUserMedia({
+  audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+});
+
     audioChunks = [];
     isVnPaused = false;
     shouldAutoSendVn = false;
