@@ -2364,8 +2364,10 @@ function startSoundFrequencySpectrum(stream) {
         return;
       }
 
-      const threshold = noiseFloor * 2.1 + 0.012;
-      const isVoice = rms > threshold;
+     const startThreshold = noiseFloor * 2.1 + 0.012;
+     const holdThreshold = noiseFloor * 1.45 + 0.006;
+     const isVoice = isCurrentlyCapturingSpeech ? (rms > holdThreshold) : (rms > startThreshold);
+
 
       if (!isCurrentlyCapturingSpeech) {
         if (timerEl.textContent === 'Calibrating...') timerEl.textContent = 'Listening...';
@@ -2393,7 +2395,7 @@ function startSoundFrequencySpectrum(stream) {
         if (isVoice) {
           lastSpeechAt = now;
           lastActivityAt = now;
-        } else if (now - lastSpeechAt >= 1400 && mediaRecorder?.state === 'recording') {
+        } else if (now - lastSpeechAt >= 2200 && mediaRecorder?.state === 'recording') {
           speechDetectedInUtterance = false;
           isCurrentlyCapturingSpeech = false;
           shouldAutoSendVn = true;
