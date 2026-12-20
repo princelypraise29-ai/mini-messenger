@@ -1,7 +1,7 @@
 (() => {
   const $ = id => document.getElementById(id);
 
-    let threePromise = null;
+     let threePromise = null;
   function ensureThreeJs() {
     if (window.THREE) return Promise.resolve(window.THREE);
     if (threePromise) return threePromise;
