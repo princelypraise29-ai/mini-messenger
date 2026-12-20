@@ -7,7 +7,7 @@
     if (threePromise) return threePromise;
     threePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "https://cloudflare.com";
+      s.src = "https://jsdelivr.net";
       s.onload = () => resolve(window.THREE);
       s.onerror = () => reject(new Error("Failed to load 3D engine"));
       document.head.appendChild(s);
@@ -536,26 +536,25 @@
 
   window.openAvatar3DLounge = openAvatar3DLounge;
 
-    // Inject "🧍‍♂️ 3D" button directly into the active DM top header bar
+     // Inject "🧍‍♂️ 3D" button directly next to "Auto VN" in the active DM composer pill
   setInterval(() => {
-    const composer = $("composer-input-pill");
-    const chatPanel = composer?.closest("section, .chat-panel, #chat-view, main > div:last-child");
-    if (!chatPanel || chatPanel.offsetParent === null) return;
-
-    const header = chatPanel.querySelector("header, .chat-top, .ios-nav, div:first-child");
-    if (!header || $("a3d-dm-launch-btn")) return;
+    const quickAvn = $("quick-autovn-btn");
+    const pill = $("composer-input-pill");
+    if (!quickAvn || !pill || pill.offsetParent === null || $("a3d-dm-launch-btn")) return;
 
     const btn = document.createElement("button");
     btn.id = "a3d-dm-launch-btn";
     btn.type = "button";
-    btn.style.cssText = "padding:6px 11px;border-radius:999px;font-size:11.5px;font-weight:850;color:#fff;background:linear-gradient(135deg,#8b5cf6,#38bdf8);border:0;cursor:pointer;margin-left:auto;margin-right:6px;flex-shrink:0;box-shadow:0 4px 12px rgba(139,92,246,0.35);";
+    btn.className = "freq-mini-btn";
+    btn.style.cssText = "background:linear-gradient(135deg,#8b5cf6,#38bdf8);color:#fff;font-weight:800;border:0;margin-left:4px;padding:4px 9px;border-radius:999px;cursor:pointer;flex-shrink:0;";
     btn.textContent = "🧍‍♂️ 3D";
-    btn.onclick = () => {
-      const pName = (header.querySelector("strong, h2, h3, .chat-title, span")?.textContent || "Partner").trim();
+    btn.onclick = e => {
+      e.preventDefault();
+      e.stopPropagation();
+      const chatRoot = pill.closest("section, main > div");
+      const pName = (chatRoot?.querySelector("strong, h2, h3, .chat-title")?.textContent || "Partner").trim();
       openAvatar3DLounge(trackedConvoId, pName);
     };
-    header.appendChild(btn);
+    pill.insertBefore(btn, quickAvn);
   }, 400);
-})();
-
 })();
