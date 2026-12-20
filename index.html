@@ -2291,7 +2291,7 @@ function startSoundFrequencySpectrum(stream) {
     if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
     const source = audioCtx.createMediaStreamSource(stream);
 
-    // Bandpass filter tuned to human vocal cords (300Hz - 3400Hz) to reject background rumble/hiss
+    // Bandpass filter tuned to human speech (300Hz - 3400Hz) to ignore ambient noise
     const vocalFilter = audioCtx.createBiquadFilter();
     vocalFilter.type = 'bandpass';
     vocalFilter.frequency.value = 1200;
@@ -2302,9 +2302,8 @@ function startSoundFrequencySpectrum(stream) {
     source.connect(vocalFilter);
     vocalFilter.connect(analyser);
 
-    const ctx2d = canvas ? canvas.getContext('2d') : null;
-    const freqData = new Uint8Array(analyser.frequencyBinCount);
     const timeData = new Uint8Array(analyser.fftSize);
+    const freqData = new Uint8Array(analyser.frequencyBinCount);
 
     let noiseFloor = 0.015;
     let calibSamples = [];
@@ -2312,6 +2311,102 @@ function startSoundFrequencySpectrum(stream) {
     let lastSpeechAt = Date.now();
     let lastActivityAt = Date.now();
     let onsetFrames = 0;
+
+    const drawSpectrum = () => {
+      freqRafId = requestAnimationFrame(drawSpectrum);
+      const w = canvas.clientWidth || 120;
+      const h = canvas.clientHeight || 28;
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, w, h);
+
+      if (!analyser || isVnPaused) return;
+
+      analyser.getByteFrequencyData(freqData);
+      analyser.getByteTimeDomainData(timeData);
+
+      const barCount = 24;
+      const step = Math.max(1, Math.floor(freqData.length / barCount));
+      const barW = Math.max(2, (w / barCount) - 2);
+      for (let i = 0; i < barCount; i++) {
+        const val = freqData[i * step] / 255;
+        const barH = Math.max(3, val * h * 0.9);
+        ctx.fillStyle = isCurrentlyCapturingSpeech ? '#38bdf8' : 'rgba(148,163,184,0.45)';
+        ctx.fillRect(i * (barW + 2), (h - barH) / 2, barW, barH);
+      }
+
+      if (!handsFreeMode) return;
+
+      // Pause trigger while partner's voice note is playing aloud
+      const partnerSpeaking = Array.from(document.querySelectorAll('audio')).some(a => !a.paused && !a.ended);
+      if (partnerSpeaking) {
+        lastActivityAt = Date.now();
+        timerEl.textContent = '🔊 Replying...';
+        return;
+      }
+
+      let sumSq = 0;
+      for (let i = 0; i < timeData.length; i++) {
+        const n = (timeData[i] - 128) / 128;
+        sumSq += n * n;
+      }
+      const rms = Math.sqrt(sumSq / timeData.length);
+      const now = Date.now();
+
+      // 500ms ambient noise floor calibration
+      if (now - startedAt < 500) {
+        calibSamples.push(rms);
+        const avg = calibSamples.reduce((a, b) => a + b, 0) / calibSamples.length;
+        noiseFloor = Math.max(0.014, Math.min(0.06, avg));
+        return;
+      }
+
+      const threshold = noiseFloor * 2.1 + 0.012;
+      const isVoice = rms > threshold;
+
+      if (!isCurrentlyCapturingSpeech) {
+        if (timerEl.textContent === 'Calibrating...') timerEl.textContent = 'Listening...';
+        if (isVoice) {
+          onsetFrames++;
+          if (onsetFrames >= 12) {
+            audioChunks = [];
+            recStartTime = 0;
+            isCurrentlyCapturingSpeech = true;
+            speechDetectedInUtterance = true;
+            lastSpeechAt = now;
+            lastActivityAt = now;
+            timerEl.textContent = '0:00';
+            if (typeof pauseAutoPlayForSpeech === 'function') pauseAutoPlayForSpeech();
+          }
+        } else {
+          onsetFrames = Math.max(0, onsetFrames - 1);
+          // Privacy auto-shutoff after 25s of silence
+          if (now - lastActivityAt >= 25000) {
+            if (typeof toggleHandsFreeLoop === 'function' && handsFreeMode) toggleHandsFreeLoop();
+            showPopupNotification('Auto VN Paused', 'Microphone turned off after 25s of silence.');
+          }
+        }
+      } else {
+        if (isVoice) {
+          lastSpeechAt = now;
+          lastActivityAt = now;
+        } else if (now - lastSpeechAt >= 1400 && mediaRecorder?.state === 'recording') {
+          speechDetectedInUtterance = false;
+          isCurrentlyCapturingSpeech = false;
+          shouldAutoSendVn = true;
+          mediaRecorder.stop();
+        }
+      }
+    };
+
+    freqRafId = requestAnimationFrame(drawSpectrum);
+  } catch (_) {
+    analyser = null;
+  }
+}
 
     function drawAndDetect() {
       if (!analyser || !mediaRecorder || mediaRecorder.state === 'inactive') return;
