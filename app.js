@@ -116,16 +116,17 @@ app.post('/api/upload', upload.single('media'), async (req, res) => {
     const isVideo = mime.startsWith('video/');
     const msgType = isAudio ? 'voice' : isVideo ? 'video' : 'image';
 
-    const result = await new Promise((resolve, reject) => {
+        const result = await new Promise((resolve, reject) => {
       const stream = cloudinary.uploader.upload_stream(
         {
           folder: 'super-messenger',
-          resource_type: isAudio || isVideo ? 'video' : 'image'
+          resource_type: isAudio ? 'raw' : isVideo ? 'video' : 'image'
         },
         (err, uploaded) => (err ? reject(err) : resolve(uploaded))
       );
       stream.end(req.file.buffer);
     });
+
 
     const liteUrl = msgType === 'image'
       ? result.secure_url.replace('/upload/', '/upload/w_540,q_auto:good/')
