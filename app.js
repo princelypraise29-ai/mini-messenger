@@ -112,21 +112,21 @@ app.post('/api/upload', upload.single('media'), async (req, res) => {
     if (!user) return res.status(401).json({ error: 'Unauthorized' });
 
     const mime = req.file.mimetype || '';
-    const isAudio = mime.startsWith('audio/') || req.file.originalname.includes('voice');
-    const isVideo = mime.startsWith('video/');
+    const fname = (req.file.originalname || '').toLowerCase();
+    const isAudio = mime.startsWith('audio/') || fname.includes('voice') || fname.endsWith('.webm') || fname.endsWith('.ogg') || fname.endsWith('.m4a');
+    const isVideo = !isAudio && mime.startsWith('video/');
     const msgType = isAudio ? 'voice' : isVideo ? 'video' : 'image';
 
-         const result = await new Promise((resolve, reject) => {
+    const result = await new Promise((resolve, reject) => {
       const stream = cloudinary.uploader.upload_stream(
-        isAudio
-          ? { folder: 'super-messenger', resource_type: 'video', format: 'mp3' }
-          : { folder: 'super-messenger', resource_type: isVideo ? 'video' : 'image' },
+        {
+          folder: 'super-messenger',
+          resource_type: isAudio ? 'raw' : isVideo ? 'video' : 'image'
+        },
         (err, uploaded) => (err ? reject(err) : resolve(uploaded))
       );
       stream.end(req.file.buffer);
     });
-
-
 
     const liteUrl = msgType === 'image'
       ? result.secure_url.replace('/upload/', '/upload/w_540,q_auto:good/')
