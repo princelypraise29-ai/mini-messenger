@@ -1,18 +1,16 @@
 (() => {
   const $ = id => document.getElementById(id);
 
-  // Sample realistic rigged humanoid GLB avatars (Three.js official rigged humanoids) + Ready Player Me support
-    const RPM_BASE = ["https://models", "readyplayer", "me"].join(".");
-  const GH_THREE = ["https://raw", "githubusercontent", "com", "mrdoob", "three.js", "dev", "examples", "models", "gltf"].join("/");
   const PRESET_HUMANOIDS = [
-    { id: "male_studio", label: "🧑🏽 Marcus", url: `${GH_THREE}/Soldier.glb` },
-    { id: "female_studio", label: "👩🏾 Amara", url: `${GH_THREE}/Xbot.glb` },
-    { id: "rpm_default", label: "✨ Custom RPM", url: `${RPM_BASE}/64bfa15f0e72c63d7c3934a6.glb` }
+    { id: "amara", label: "👩🏾 Amara (Stylized 3D)", url: "/api/avatar-3d/preset/amara" },
+    { id: "marcus", label: "🧑🏽 Marcus (3D Rig)", url: "/api/avatar-3d/preset/marcus" },
+    { id: "cyber", label: "🤖 Neo (Expressive)", url: "/api/avatar-3d/preset/cyber" }
   ];
-
 
   let myAvatarConfig = {
     glbUrl: PRESET_HUMANOIDS[0].url,
+    skinTint: "",
+    outfitTint: "",
     scene: "restaurant"
   };
 
@@ -39,7 +37,7 @@
     return headers;
   }
 
-    let engineCache = null;
+  let engineCache = null;
   async function loadGltfEngine() {
     if (engineCache) return engineCache;
     const [THREE, loaderMod] = await Promise.all([
@@ -50,137 +48,129 @@
     return engineCache;
   }
 
-    function buildSafetyHumanoid(THREE, skinHex = "#8d5524", outfitHex = "#38bdf8") {
-    const root = new THREE.Group();
-    const skinMat = new THREE.MeshStandardMaterial({ color: skinHex, roughness: 0.45 });
-    const clothMat = new THREE.MeshStandardMaterial({ color: outfitHex, roughness: 0.55 });
-    const hairMat = new THREE.MeshStandardMaterial({ color: "#111827", roughness: 0.65 });
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.72, 24), clothMat);
-    torso.position.y = 0.96;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 28, 28), skinMat);
-    head.position.y = 1.54;
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.218, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.52), hairMat);
-    hair.position.y = 1.56;
-    const lLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.065, 0.62, 16), new THREE.MeshStandardMaterial({ color: "#1e293b" }));
-    lLeg.position.set(-0.11, 0.31, 0);
-    const rLeg = lLeg.clone();
-    rLeg.position.x = 0.11;
-    const lArm = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.56, 16), skinMat);
-    lArm.position.set(-0.31, 1.02, 0);
-    lArm.rotation.z = 0.12;
-    const rArm = lArm.clone();
-    rArm.position.x = 0.31;
-    rArm.rotation.z = -0.12;
-    root.add(torso, head, hair, lLeg, rLeg, lArm, rArm);
-    return { root, bones: { Head: head, LeftArm: lArm, RightArm: rArm }, morphMeshes: [], mixer: null };
-  }
-
-  function loadRiggedHumanoid(THREE, GLTFLoader, url, fallbackSkin = "#8d5524", fallbackCloth = "#38bdf8") {
-    return new Promise((resolve) => {
-      let settled = false;
-      const done = (rig) => { if (!settled) { settled = true; resolve(rig); } };
-      setTimeout(() => done(buildSafetyHumanoid(THREE, fallbackSkin, fallbackCloth)), 4500);
-
-      try {
-        const loader = new GLTFLoader();
-        loader.setCrossOrigin("anonymous");
-        loader.load(
-          url,
-          (gltf) => {
-            const model = gltf.scene;
-            const bones = {};
-            const morphMeshes = [];
-            model.traverse((obj) => {
-              if (obj.isMesh && obj.morphTargetDictionary && obj.morphTargetInfluences) morphMeshes.push(obj);
-              if (obj.isBone) bones[obj.name] = obj;
-            });
-            const box = new THREE.Box3().setFromObject(model);
-            const size = new THREE.Vector3();
-            box.getSize(size);
-            if (size.y > 0) model.scale.setScalar(1.72 / size.y);
-            const mixer = gltf.animations?.length ? new THREE.AnimationMixer(model) : null;
-            if (mixer && gltf.animations[0]) mixer.clipAction(gltf.animations[0]).play();
-            done({ root: model, bones, morphMeshes, mixer });
-          },
-          undefined,
-          () => done(buildSafetyHumanoid(THREE, fallbackSkin, fallbackCloth))
-        );
-      } catch (_) {
-        done(buildSafetyHumanoid(THREE, fallbackSkin, fallbackCloth));
+  function applyHumanoidTints(THREE, model, cfg) {
+    if (!model) return;
+    model.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      const matName = (obj.material.name || obj.name || "").toLowerCase();
+      if (cfg.skinTint && (matName.includes("skin") || matName.includes("body") || matName.includes("head"))) {
+        obj.material = obj.material.clone();
+        obj.material.color = new THREE.Color(cfg.skinTint);
+      } else if (cfg.outfitTint && (matName.includes("cloth") || matName.includes("shirt") || matName.includes("jacket") || matName.includes("suit") || matName.includes("alpha_surface"))) {
+        obj.material = obj.material.clone();
+        obj.material.color = new THREE.Color(cfg.outfitTint);
       }
     });
   }
 
-  // Drive real humanoid skeleton bones & facial morph targets (lip-sync, smile, hold hands, dance)
+  function loadRiggedHumanoid(THREE, GLTFLoader, cfg) {
+    const url = cfg?.glbUrl || PRESET_HUMANOIDS[0].url;
+    return new Promise((resolve, reject) => {
+      const loader = new GLTFLoader();
+      loader.load(
+        url,
+        (gltf) => {
+          const model = gltf.scene;
+          const bones = {};
+          const morphMeshes = [];
+
+          model.traverse((obj) => {
+            if (obj.isMesh) {
+              obj.castShadow = true;
+              obj.receiveShadow = true;
+              if (obj.morphTargetDictionary && obj.morphTargetInfluences) {
+                morphMeshes.push(obj);
+              }
+            }
+            if (obj.isBone) {
+              bones[obj.name] = obj;
+            }
+          });
+
+          applyHumanoidTints(THREE, model, cfg);
+
+          // Normalize height to 1.65m and center feet on floor y=0
+          const box = new THREE.Box3().setFromObject(model);
+          const size = new THREE.Vector3();
+          box.getSize(size);
+          if (size.y > 0) {
+            const scale = 1.65 / size.y;
+            model.scale.setScalar(scale);
+          }
+          const box2 = new THREE.Box3().setFromObject(model);
+          model.position.y = -box2.min.y;
+
+          const mixer = gltf.animations?.length ? new THREE.AnimationMixer(model) : null;
+          if (mixer && gltf.animations[0]) {
+            const action = mixer.clipAction(gltf.animations[0]);
+            action.timeScale = 0.65;
+            action.play();
+          }
+
+          resolve({ root: model, bones, morphMeshes, mixer });
+        },
+        undefined,
+        (err) => reject(err)
+      );
+    });
+  }
+
   function animateHumanoidBones(rig, { isMe, activeAction, now, t, mode, voiceLevel }) {
     if (!rig || !rig.root) return;
     const b = rig.bones || {};
     const act = activeAction && now < activeAction.until ? activeAction.type : null;
 
-    // 1. Facial Blendshapes (ARKit / ReadyPlayerMe morph targets for realistic smile & lip-sync)
     (rig.morphMeshes || []).forEach((mesh) => {
       const dict = mesh.morphTargetDictionary;
       const inf = mesh.morphTargetInfluences;
       if (!dict || !inf) return;
       if (dict.mouthOpen !== undefined) inf[dict.mouthOpen] = Math.min(0.85, voiceLevel * 1.4);
       if (dict.jawOpen !== undefined) inf[dict.jawOpen] = Math.min(0.75, voiceLevel * 1.2);
-      if (dict.mouthSmile !== undefined) inf[dict.mouthSmile] = act === "laugh" ? 0.95 : 0.42;
-      if (dict.eyeBlinkLeft !== undefined) {
-        const blink = Math.sin(t * 0.9) > 0.985 ? 1 : 0;
-        inf[dict.eyeBlinkLeft] = blink;
-        if (dict.eyeBlinkRight !== undefined) inf[dict.eyeBlinkRight] = blink;
-      }
+      if (dict.mouthSmile !== undefined) inf[dict.mouthSmile] = act === "laugh" ? 0.95 : 0.45;
     });
 
-    // Helper to locate standard Mixamo / ReadyPlayerMe / VRM bone names
     const rArm = b.RightArm || b.mixamorigRightArm;
     const rForeArm = b.RightForeArm || b.mixamorigRightForeArm;
     const lArm = b.LeftArm || b.mixamorigLeftArm;
     const lForeArm = b.LeftForeArm || b.mixamorigLeftForeArm;
     const head = b.Head || b.mixamorigHead;
-    const spine = b.Spine1 || b.mixamorigSpine1 || b.Spine;
-
-    // Reset natural relaxed stance
-    if (rArm) rArm.rotation.set(0.12, 0, -1.18);
-    if (lArm) lArm.rotation.set(0.12, 0, 1.18);
-    if (rForeArm) rForeArm.rotation.set(0, 0, 0);
-    if (lForeArm) lForeArm.rotation.set(0, 0, 0);
-    if (head) head.rotation.set(Math.sin(t * 0.8) * 0.04, Math.cos(t * 0.5) * 0.05, 0);
-    if (spine) spine.rotation.set(0, 0, Math.sin(t * 0.9) * 0.02);
 
     if (mode === "customize") {
-      rig.root.position.set(0, 0, 0.35);
-      rig.root.rotation.y += 0.006;
+      rig.root.position.x = 0;
+      rig.root.position.z = 0.25;
+      rig.root.rotation.y += 0.008;
       return;
     }
 
     const side = isMe ? -1 : 1;
 
     if (act === "hold_hands") {
-      // Both sculpted avatars step close together and reach inner hands together
-      rig.root.position.set(side * 0.32, 0, 0.35);
+      rig.root.position.x = side * 0.34;
+      rig.root.position.z = 0.28;
       rig.root.rotation.y = isMe ? 0.55 : -0.55;
       if (isMe && rArm) { rArm.rotation.set(-0.55, 0.2, -0.55); if (rForeArm) rForeArm.rotation.set(-0.35, 0, 0); }
       if (!isMe && lArm) { lArm.rotation.set(-0.55, -0.2, 0.55); if (lForeArm) lForeArm.rotation.set(-0.35, 0, 0); }
-      if (head) head.rotation.y = isMe ? 0.28 : -0.28;
+      if (head) head.rotation.y = isMe ? 0.25 : -0.25;
     } else if (act === "hug") {
-      rig.root.position.set(side * 0.18, 0, 0.38);
+      rig.root.position.x = side * 0.2;
+      rig.root.position.z = 0.32;
       rig.root.rotation.y = isMe ? 0.95 : -0.95;
       if (rArm) rArm.rotation.set(-0.9, 0.4, -0.4);
       if (lArm) lArm.rotation.set(-0.9, -0.4, 0.4);
     } else if (act === "dance_together") {
       const sway = Math.sin(t * 2.5) * 0.22;
-      rig.root.position.set(side * 0.48 + sway, Math.abs(Math.sin(t * 2.5)) * 0.05, 0.32);
+      rig.root.position.x = side * 0.48 + sway;
       rig.root.rotation.y = (isMe ? 0.35 : -0.35) + Math.sin(t * 1.25) * 0.28;
       if (rArm) rArm.rotation.set(-0.6, 0, -0.4 + Math.sin(t * 2.5) * 0.45);
       if (lArm) lArm.rotation.set(-0.6, 0, 0.4 - Math.cos(t * 2.5) * 0.45);
     } else if (act === "wave") {
-      rig.root.position.set(side * 0.52, 0, 0.3);
-      rig.root.rotation.y = isMe ? 0.25 : -0.25;
+      rig.root.position.x = side * 0.55;
+      rig.root.rotation.y = isMe ? 0.28 : -0.28;
       if (isMe && rArm) { rArm.rotation.set(-0.2, 0, 0.9); if (rForeArm) rForeArm.rotation.z = Math.sin(t * 6) * 0.45; }
     } else {
-      rig.root.position.set(side * 0.52, 0, 0.3);
-      rig.root.rotation.y = isMe ? 0.24 : -0.24;
+      rig.root.position.x = side * 0.55;
+      rig.root.position.z = 0.22;
+      rig.root.rotation.y = isMe ? 0.28 : -0.28;
     }
   }
   const modal = document.createElement("div");
@@ -191,7 +181,7 @@
   async function openAvatar3DLounge(convoId, peerName = "Partner", peerUserId = "") {
     if (!convoId) convoId = trackedConvoId || "demo-dm-lounge";
     modal.style.display = "flex";
-    modal.innerHTML = `<div style="margin:auto;text-align:center;font-size:14px;opacity:0.85;">✨ Loading Pixar-Grade 3D Humanoids...</div>`;
+    modal.innerHTML = `<div style="margin:auto;text-align:center;font-size:14px;opacity:0.85;">✨ Loading Sculpted 3D Humanoids...</div>`;
 
     let THREE, GLTFLoader;
     try {
@@ -211,9 +201,9 @@
       }
     } catch (_) {}
 
-    let mode = "lounge"; // 'lounge' | 'customize' | 'rpm_creator'
+    let mode = "lounge"; // 'lounge' | 'customize'
     let peerPresent = false;
-    let peerGlbUrl = PRESET_HUMANOIDS[1].url;
+    let peerConfig = { glbUrl: PRESET_HUMANOIDS[1].url };
     let activeAction = null;
     let myVoiceLevel = 0;
     let peerVoiceLevel = 0;
@@ -228,14 +218,14 @@
       sock.off("avatar3d:peer_joined");
       sock.on("avatar3d:peer_joined", p => {
         peerPresent = true;
-        if (p.avatarConfig?.glbUrl) peerGlbUrl = p.avatarConfig.glbUrl;
+        if (p.avatarConfig?.glbUrl) peerConfig = p.avatarConfig;
         sock.emit("avatar3d:sync_state", { convoId, avatarConfig: myAvatarConfig });
         if (mode === "lounge") rebuildAvatars();
       });
       sock.off("avatar3d:peer_state");
       sock.on("avatar3d:peer_state", p => {
         peerPresent = true;
-        if (p.avatarConfig?.glbUrl) peerGlbUrl = p.avatarConfig.glbUrl;
+        if (p.avatarConfig?.glbUrl) peerConfig = p.avatarConfig;
         if (mode === "lounge") rebuildAvatars();
       });
       sock.off("avatar3d:peer_emote");
@@ -269,55 +259,26 @@
       if (myRig?.root) scene.remove(myRig.root);
       if (peerRig?.root) scene.remove(peerRig.root);
 
-      myRig = await loadRiggedHumanoid(THREE, GLTFLoader, myAvatarConfig.glbUrl);
+      myRig = await loadRiggedHumanoid(THREE, GLTFLoader, myAvatarConfig);
       scene.add(myRig.root);
 
       if (mode === "lounge") {
-        peerRig = await loadRiggedHumanoid(THREE, GLTFLoader, peerGlbUrl);
+        peerRig = await loadRiggedHumanoid(THREE, GLTFLoader, peerConfig);
         scene.add(peerRig.root);
       }
     }
 
-    // Listen for Ready Player Me 3D Avatar Creator export event
-    window.onmessage = async (event) => {
-      const json = typeof event.data === "string" ? (() => { try { return JSON.parse(event.data); } catch (_) { return null; } })() : event.data;
-      if (json?.source === "readyplayerme" && json?.eventName === "v1.avatar.exported" && json?.data?.url) {
-        myAvatarConfig.glbUrl = json.data.url;
-        await origFetch("/api/avatar-3d/save", {
-          method: "POST",
-          headers: getAuthHeaders({ "Content-Type": "application/json" }),
-          body: JSON.stringify({ avatarConfig: myAvatarConfig })
-        }).catch(() => {});
-        if (sock) sock.emit("avatar3d:sync_state", { convoId, avatarConfig: myAvatarConfig });
-        mode = "lounge";
-        drawUI();
-      }
-    };
-
     async function drawUI() {
       cancelAnimationFrame(animFrame);
-
-      if (mode === "rpm_creator") {
-        modal.innerHTML = `
-          <div style="padding:12px 14px;display:flex;align-items:center;justify-content:space-between;background:#0a121c;border-bottom:1px solid rgba(148,163,184,0.18);">
-            <button type="button" id="a3d-rpm-back" class="xf-glass-btn" style="padding:5px 11px;">‹ Back to Lounge</button>
-            <strong style="font-size:13.5px;color:#38bdf8;">✨ Create Your Realistic 3D Humanoid</strong>
-            <span style="width:50px;"></span>
-          </div>
-          <iframe src="https://${["demo", "readyplayer", "me"].join(".")}/avatar?frameApi" allow="camera *; microphone *" style="flex:1;width:100%;border:0;background:#0f172a;"></iframe>
-        `;
-        $("a3d-rpm-back").onclick = () => { mode = "lounge"; drawUI(); };
-        return;
-      }
 
       modal.innerHTML = `
         <div style="padding:12px 14px;display:flex;align-items:center;justify-content:space-between;background:rgba(10,18,28,0.94);border-bottom:1px solid rgba(148,163,184,0.16);z-index:10;">
           <button type="button" id="a3d-exit" class="xf-glass-btn" style="padding:5px 11px;">‹ Exit 3D</button>
           <span style="font-size:11.5px;font-weight:800;color:#38bdf8;">
-            ${peerPresent ? `🟢 ${peerName} Live in 3D` : `🧍‍♂️ 3D World with ${peerName}`}
+            ${mode === "customize" ? "✨ Customize 3D Avatar" : (peerPresent ? `🟢 ${peerName} Live in 3D` : `🧍‍♂️ 3D World with ${peerName}`)}
           </span>
-          <button type="button" id="a3d-open-creator" class="xf-glass-btn active" style="padding:5px 11px;font-size:11.5px;background:linear-gradient(135deg,#8b5cf6,#38bdf8);border:0;">
-            ✨ Create My 3D Face
+          <button type="button" id="a3d-toggle-studio" class="xf-glass-btn active" style="padding:5px 11px;font-size:11.5px;background:linear-gradient(135deg,#8b5cf6,#38bdf8);border:0;">
+            ${mode === "lounge" ? "✨ Customize Avatar" : "✅ Save & Enter"}
           </button>
         </div>
 
@@ -326,54 +287,80 @@
           <div id="a3d-bubble-me" style="position:absolute;left:12%;top:16%;padding:8px 13px;border-radius:16px;background:rgba(56,189,248,0.92);color:#040b12;font-weight:850;font-size:12.5px;opacity:0;transition:opacity 0.25s;pointer-events:none;max-width:165px;"></div>
           <div id="a3d-bubble-peer" style="position:absolute;right:12%;top:16%;padding:8px 13px;border-radius:16px;background:rgba(168,85,247,0.92);color:#fff;font-weight:850;font-size:12.5px;opacity:0;transition:opacity 0.25s;pointer-events:none;max-width:165px;"></div>
 
-          <div style="position:absolute;top:12px;left:12px;right:12px;display:flex;gap:6px;overflow-x:auto;">
-            ${Object.values(window.A3D_WORLDS || {}).map(w => `
-              <button type="button" class="uh-chip ${myAvatarConfig.scene === w.id ? "active" : ""}" data-a3d-sc="${w.id}" style="padding:4px 10px;font-size:11px;white-space:nowrap;flex-shrink:0;">
-                ${w.icon} ${w.name}
-              </button>
-            `).join("")}
-          </div>
+          ${mode === "lounge" ? `
+            <div style="position:absolute;top:12px;left:12px;right:12px;display:flex;gap:6px;overflow-x:auto;">
+              ${Object.values(window.A3D_WORLDS || {}).map(w => `
+                <button type="button" class="uh-chip ${myAvatarConfig.scene === w.id ? "active" : ""}" data-a3d-sc="${w.id}" style="padding:4px 10px;font-size:11px;white-space:nowrap;flex-shrink:0;">
+                  ${w.icon} ${w.name}
+                </button>
+              `).join("")}
+            </div>
+          ` : ""}
         </div>
 
-        <div style="padding:10px 14px calc(16px + env(safe-area-inset-bottom));background:rgba(9,19,30,0.98);border-top:1px solid rgba(148,163,184,0.18);display:flex;flex-direction:column;gap:8px;z-index:10;">
-          <div style="display:flex;gap:6px;overflow-x:auto;">
-            ${(window.A3D_ACTIVITIES || []).map(a => `
-              <button type="button" class="uh-chip" data-emote="${a.id}" data-label="${a.icon} ${a.label}" data-dur="${a.dur}" style="padding:5px 10px;font-size:11px;white-space:nowrap;flex-shrink:0;">
-                ${a.icon} ${a.label}
-              </button>
-            `).join("")}
-            <button type="button" id="a3d-mic-btn" class="xf-glass-btn ${micActive ? "active" : ""}" style="padding:5px 10px;font-size:11px;flex-shrink:0;">${micActive ? "🎙️ Lip-Sync On" : "🔇 Mic Off"}</button>
+        ${mode === "customize" ? `
+          <div style="padding:14px 16px calc(20px + env(safe-area-inset-bottom));background:rgba(9,19,30,0.98);border-top:1px solid rgba(148,163,184,0.18);display:flex;flex-direction:column;gap:11px;z-index:10;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+              <span style="font-size:11px;font-weight:800;opacity:0.75;">HUMANOID</span>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                ${PRESET_HUMANOIDS.map(p => `
+                  <button type="button" class="uh-chip ${myAvatarConfig.glbUrl === p.url ? "active" : ""}" data-glb-preset="${p.url}" style="padding:5px 10px;font-size:11px;">${p.label}</button>
+                `).join("")}
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+              <span style="font-size:11px;font-weight:800;opacity:0.75;">OUTFIT TINT</span>
+              <div style="display:flex;gap:8px;">
+                ${["", "#38bdf8", "#a855f7", "#10b981", "#f59e0b", "#ef4444"].map(c => `
+                  <button type="button" data-outfit-tint="${c}" style="width:26px;height:26px;border-radius:50%;background:${c || "#94a3b8"};border:${myAvatarConfig.outfitTint === c ? "2px solid #fff" : "1px solid rgba(255,255,255,0.2)"};cursor:pointer;"></button>
+                `).join("")}
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <input id="a3d-custom-glb" class="field-input" placeholder="Or paste any custom .GLB avatar URL..." style="flex:1;background:rgba(255,255,255,0.08);color:#fff;font-size:12px;">
+              <button type="button" id="a3d-apply-glb" class="xf-glass-btn active" style="padding:6px 12px;font-size:11.5px;">Load</button>
+            </div>
           </div>
-          <div style="display:flex;gap:8px;align-items:center;">
-            <input id="a3d-chat-inp" class="field-input" placeholder="Speak in 3D bubble..." style="flex:1;border-radius:999px;padding:8px 13px;background:rgba(255,255,255,0.08);color:#fff;font-size:13px;">
-            <button type="button" id="a3d-chat-send" class="xf-glass-btn active" style="padding:8px 15px;">Send</button>
+        ` : `
+          <div style="padding:10px 14px calc(16px + env(safe-area-inset-bottom));background:rgba(9,19,30,0.98);border-top:1px solid rgba(148,163,184,0.18);display:flex;flex-direction:column;gap:8px;z-index:10;">
+            <div style="display:flex;gap:6px;overflow-x:auto;">
+              ${(window.A3D_ACTIVITIES || []).map(a => `
+                <button type="button" class="uh-chip" data-emote="${a.id}" data-label="${a.icon} ${a.label}" data-dur="${a.dur}" style="padding:5px 10px;font-size:11px;white-space:nowrap;flex-shrink:0;">
+                  ${a.icon} ${a.label}
+                </button>
+              `).join("")}
+              <button type="button" id="a3d-mic-btn" class="xf-glass-btn ${micActive ? "active" : ""}" style="padding:5px 10px;font-size:11px;flex-shrink:0;">${micActive ? "🎙️ Lip-Sync On" : "🔇 Mic Off"}</button>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <input id="a3d-chat-inp" class="field-input" placeholder="Speak in 3D bubble..." style="flex:1;border-radius:999px;padding:8px 13px;background:rgba(255,255,255,0.08);color:#fff;font-size:13px;">
+              <button type="button" id="a3d-chat-send" class="xf-glass-btn active" style="padding:8px 15px;">Send</button>
+            </div>
           </div>
-        </div>
+        `}
       `;
 
-         const canvas = $("a3d-canvas");
-   const w = canvas.parentElement?.clientWidth || window.innerWidth;
-   const h = canvas.parentElement?.clientHeight || (window.innerHeight - 170);
-   scene = new THREE.Scene();
-   camera = new THREE.PerspectiveCamera(36, w / Math.max(1, h), 0.1, 100);
-   camera.position.set(0, 1.38, 2.75);
-   camera.lookAt(0, 1.18, 0);
+      const canvas = $("a3d-canvas");
+      const w = canvas.parentElement?.clientWidth || window.innerWidth;
+      const h = canvas.parentElement?.clientHeight || (window.innerHeight - 170);
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(38, w / Math.max(1, h), 0.1, 100);
+      camera.position.set(0, 1.25, 2.85);
+      camera.lookAt(0, 1.05, 0);
 
-   renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-   renderer.setSize(w, h, false);
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      renderer.setSize(w, h, false);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.18;
+      renderer.toneMappingExposure = 1.2;
 
-      const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 1.05);
-      const keyLight = new THREE.DirectionalLight(0xffedd5, 1.45);
+      const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 1.1);
+      const keyLight = new THREE.DirectionalLight(0xffedd5, 1.5);
       keyLight.position.set(1.6, 3.4, 3.2);
       const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.85);
       rimLight.position.set(-2.4, 2.6, -2.2);
       scene.add(hemiLight, keyLight, rimLight);
 
       floorMesh = new THREE.Mesh(
-        new THREE.CircleGeometry(5, 48),
         new THREE.CircleGeometry(5, 48),
         new THREE.MeshStandardMaterial({ color: "#1e293b", roughness: 0.55 })
       );
@@ -384,7 +371,11 @@
         window.buildA3DWorldProps(THREE, scene, myAvatarConfig.scene);
       }
 
-      await rebuildAvatars();
+      try {
+        await rebuildAvatars();
+      } catch (_) {
+        showFloatingBubble("me", "Loading 3D model...");
+      }
 
       const timeArr = new Uint8Array(64);
       let prevTime = performance.now();
@@ -421,10 +412,31 @@
         modal.style.display = "none";
       };
 
-      $("a3d-open-creator").onclick = () => {
-        mode = "rpm_creator";
+      $("a3d-toggle-studio").onclick = async () => {
+        if (mode === "customize") {
+          await origFetch("/api/avatar-3d/save", {
+            method: "POST",
+            headers: getAuthHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify({ avatarConfig: myAvatarConfig })
+          }).catch(() => {});
+          if (sock) sock.emit("avatar3d:sync_state", { convoId, avatarConfig: myAvatarConfig });
+        }
+        mode = mode === "lounge" ? "customize" : "lounge";
         drawUI();
       };
+
+      modal.querySelectorAll("[data-glb-preset]").forEach(b => {
+        b.onclick = () => { myAvatarConfig.glbUrl = b.dataset.glbPreset; drawUI(); };
+      });
+      modal.querySelectorAll("[data-outfit-tint]").forEach(b => {
+        b.onclick = () => { myAvatarConfig.outfitTint = b.dataset.outfitTint; drawUI(); };
+      });
+      if ($("a3d-apply-glb")) {
+        $("a3d-apply-glb").onclick = () => {
+          const val = $("a3d-custom-glb")?.value?.trim();
+          if (val) { myAvatarConfig.glbUrl = val; drawUI(); }
+        };
+      }
 
       modal.querySelectorAll("[data-a3d-sc]").forEach(b => {
         b.onclick = () => {
