@@ -363,11 +363,12 @@
 
           ${mode === "lounge" ? `
             <div style="position:absolute;top:12px;left:12px;display:flex;gap:6px;">
-              ${["studio", "rooftop", "beach"].map(sc => `
-                <button type="button" class="uh-chip ${myAvatarConfig.scene === sc ? "active" : ""}" data-a3d-sc="${sc}" style="padding:4px 10px;font-size:11px;">
-                  ${sc === "studio" ? "🏢 Tech Studio" : sc === "rooftop" ? "🌃 Rooftop" : "🌅 Sunset"}
-                </button>
-              `).join("")}
+              ${Object.values(window.A3D_WORLDS || {}).map(w => `
+  <button type="button" class="uh-chip ${myAvatarConfig.scene === w.id ? "active" : ""}" data-a3d-sc="${w.id}" style="padding:4px 10px;font-size:11px;white-space:nowrap;">
+    ${w.icon} ${w.name}
+  </button>
+`).join("")}
+
             </div>
           ` : ""}
         </div>
@@ -413,16 +414,12 @@
         ` : `
           <div style="padding:10px 14px calc(16px + env(safe-area-inset-bottom));background:rgba(9,19,30,0.98);border-top:1px solid rgba(148,163,184,0.18);display:flex;flex-direction:column;gap:9px;z-index:10;">
             <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;">
-              ${(window.A3D_ACTIVITIES || [
-                { id: "hold_hands", icon: "🤝", label: "Hold Hands", dur: 12000 },
-                { id: "dance_together", icon: "💃", label: "Dance Together", dur: 12000 },
-                { id: "wave", icon: "👋", label: "Wave", dur: 3000 },
-                { id: "laugh", icon: "😂", label: "Laugh", dur: 3200 }
-              ]).map(a => `
-                <button type="button" class="uh-chip" data-emote="${a.id}" data-label="${a.icon} ${a.label}" data-dur="${a.dur}" style="padding:5px 10px;font-size:11px;white-space:nowrap;flex-shrink:0;">
-                  ${a.icon} ${a.label}
-                </button>
-              `).join("")}
+              ${(window.A3D_ACTIVITIES || []).map(a => `
+  <button type="button" class="uh-chip" data-emote="${a.id}" data-label="${a.icon} ${a.label}" data-dur="${a.dur}" style="padding:4px 10px;font-size:11px;white-space:nowrap;">
+    ${a.icon} ${a.label}
+  </button>
+`).join("")}
+
               <button type="button" id="a3d-mic-btn" class="xf-glass-btn ${micActive ? "active" : ""}" style="padding:5px 10px;font-size:11px;flex-shrink:0;">${micActive ? "🎙️ Lip-Sync On" : "🔇 Mic Off"}</button>
             </div>
             <div style="display:flex;gap:8px;align-items:center;">
