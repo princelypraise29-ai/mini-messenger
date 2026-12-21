@@ -50,56 +50,64 @@
     return engineCache;
   }
 
-  // Load a real sculpted, skeletal-rigged 3D Humanoid GLB model with facial morph targets & bones
-  function loadRiggedHumanoid(THREE, GLTFLoader, url) {
+    function buildSafetyHumanoid(THREE, skinHex = "#8d5524", outfitHex = "#38bdf8") {
+    const root = new THREE.Group();
+    const skinMat = new THREE.MeshStandardMaterial({ color: skinHex, roughness: 0.45 });
+    const clothMat = new THREE.MeshStandardMaterial({ color: outfitHex, roughness: 0.55 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: "#111827", roughness: 0.65 });
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.72, 24), clothMat);
+    torso.position.y = 0.96;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 28, 28), skinMat);
+    head.position.y = 1.54;
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.218, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.52), hairMat);
+    hair.position.y = 1.56;
+    const lLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.065, 0.62, 16), new THREE.MeshStandardMaterial({ color: "#1e293b" }));
+    lLeg.position.set(-0.11, 0.31, 0);
+    const rLeg = lLeg.clone();
+    rLeg.position.x = 0.11;
+    const lArm = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.56, 16), skinMat);
+    lArm.position.set(-0.31, 1.02, 0);
+    lArm.rotation.z = 0.12;
+    const rArm = lArm.clone();
+    rArm.position.x = 0.31;
+    rArm.rotation.z = -0.12;
+    root.add(torso, head, hair, lLeg, rLeg, lArm, rArm);
+    return { root, bones: { Head: head, LeftArm: lArm, RightArm: rArm }, morphMeshes: [], mixer: null };
+  }
+
+  function loadRiggedHumanoid(THREE, GLTFLoader, url, fallbackSkin = "#8d5524", fallbackCloth = "#38bdf8") {
     return new Promise((resolve) => {
-      const loader = new GLTFLoader();
-      loader.setCrossOrigin("anonymous");
-      loader.load(
-        url,
-        (gltf) => {
-          const model = gltf.scene;
-          const bones = {};
-          const morphMeshes = [];
+      let settled = false;
+      const done = (rig) => { if (!settled) { settled = true; resolve(rig); } };
+      setTimeout(() => done(buildSafetyHumanoid(THREE, fallbackSkin, fallbackCloth)), 4500);
 
-          model.traverse((obj) => {
-            if (obj.isMesh) {
-              obj.castShadow = true;
-              obj.receiveShadow = true;
-              if (obj.morphTargetDictionary && obj.morphTargetInfluences) {
-                morphMeshes.push(obj);
-              }
-            }
-            if (obj.isBone) {
-              bones[obj.name] = obj;
-            }
-          });
-
-          // Auto-scale humanoid to ~1.72m height
-          const box = new THREE.Box3().setFromObject(model);
-          const size = new THREE.Vector3();
-          box.getSize(size);
-          const scale = size.y > 0 ? (1.72 / size.y) : 1;
-          model.scale.setScalar(scale);
-
-          const mixer = gltf.animations?.length ? new THREE.AnimationMixer(model) : null;
-          if (mixer && gltf.animations[0]) {
-            mixer.clipAction(gltf.animations[0]).play();
-          }
-
-          resolve({ root: model, bones, morphMeshes, mixer, isRiggedGltf: true });
-        },
-        undefined,
-        () => {
-          // Fallback to Xbot rigged humanoid if custom GLB URL is offline
-          loader.load("https://githubusercontent.com", (g2) => {
-            const m2 = g2.scene;
+      try {
+        const loader = new GLTFLoader();
+        loader.setCrossOrigin("anonymous");
+        loader.load(
+          url,
+          (gltf) => {
+            const model = gltf.scene;
             const bones = {};
-            m2.traverse(o => { if (o.isBone) bones[o.name] = o; });
-            resolve({ root: m2, bones, morphMeshes: [], mixer: null, isRiggedGltf: true });
-          });
-        }
-      );
+            const morphMeshes = [];
+            model.traverse((obj) => {
+              if (obj.isMesh && obj.morphTargetDictionary && obj.morphTargetInfluences) morphMeshes.push(obj);
+              if (obj.isBone) bones[obj.name] = obj;
+            });
+            const box = new THREE.Box3().setFromObject(model);
+            const size = new THREE.Vector3();
+            box.getSize(size);
+            if (size.y > 0) model.scale.setScalar(1.72 / size.y);
+            const mixer = gltf.animations?.length ? new THREE.AnimationMixer(model) : null;
+            if (mixer && gltf.animations[0]) mixer.clipAction(gltf.animations[0]).play();
+            done({ root: model, bones, morphMeshes, mixer });
+          },
+          undefined,
+          () => done(buildSafetyHumanoid(THREE, fallbackSkin, fallbackCloth))
+        );
+      } catch (_) {
+        done(buildSafetyHumanoid(THREE, fallbackSkin, fallbackCloth));
+      }
     });
   }
 
