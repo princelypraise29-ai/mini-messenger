@@ -1,7 +1,7 @@
 (() => {
   const $ = id => document.getElementById(id);
 
-       function ensureThreeJs() {
+  function ensureThreeJs() {
     if (window.THREE) return Promise.resolve(window.THREE);
     return new Promise((resolve, reject) => {
       const s = document.createElement("script");
@@ -12,15 +12,14 @@
     });
   }
 
-
-
   let myAvatarConfig = {
-    skin: "#c68642",
+    skin: "#8d5524",
     hairStyle: "fade",
     hairColor: "#111827",
-    outfitColor: "#38bdf8",
-    accessory: "none",
-    scene: "rooftop"
+    outfitStyle: "bomber",
+    outfitColor: "#4d5d43",
+    accessory: "earbuds",
+    scene: "studio"
   };
 
   let trackedConvoId = "";
@@ -46,111 +45,161 @@
     return headers;
   }
 
-  // Build an expressive articulated 3D Avatar in Three.js
+  // Pixar-Style Expressive Sculpted Character Builder
   function buildExpressiveAvatar(THREE, cfg) {
     const root = new THREE.Group();
-    const skinMat = new THREE.MeshStandardMaterial({ color: cfg.skin || "#c68642", roughness: 0.55 });
-    const outfitMat = new THREE.MeshStandardMaterial({ color: cfg.outfitColor || "#38bdf8", roughness: 0.45 });
-    const hairMat = new THREE.MeshStandardMaterial({ color: cfg.hairColor || "#111827", roughness: 0.7 });
-    const darkMat = new THREE.MeshStandardMaterial({ color: "#0f172a", roughness: 0.4 });
-    const whiteMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.2 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: cfg.skin || "#8d5524", roughness: 0.42, metalness: 0.04 });
+    const jacketMat = new THREE.MeshStandardMaterial({ color: cfg.outfitColor || "#4d5d43", roughness: 0.55 });
+    const innerMat = new THREE.MeshStandardMaterial({ color: "#e2e8f0", roughness: 0.65 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: cfg.hairColor || "#111827", roughness: 0.62 });
+    const irisMat = new THREE.MeshStandardMaterial({ color: "#2b1d14", roughness: 0.15 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.1 });
+    const lipMat = new THREE.MeshStandardMaterial({ color: "#7f3f3b", roughness: 0.45 });
 
-    // Torso
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.3, 0.92, 20), outfitMat);
-    torso.position.y = 0.95;
-    root.add(torso);
+    // Layered Torso (Inner Hoodie/Sweater + Outer Jacket/Cultural Tunic)
+    const innerTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.94, 24), innerMat);
+    innerTorso.position.y = 0.94;
+    root.add(innerTorso);
 
-    // Head Group (for nodding, talking & expressions)
+    const leftJacket = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.31, 0.92, 20, 1, false, 0.25, Math.PI * 0.85), jacketMat);
+    leftJacket.position.y = 0.95;
+    const rightJacket = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.31, 0.92, 20, 1, false, Math.PI * 0.9, Math.PI * 0.85), jacketMat);
+    rightJacket.position.y = 0.95;
+    root.add(leftJacket, rightJacket);
+
+    // Collar / Hoodie Rim
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.055, 12, 24), innerMat);
+    collar.rotation.x = Math.PI / 2.2;
+    collar.position.set(0, 1.4, 0.02);
+    root.add(collar);
+
+    // Neck
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.22, 16), skinMat);
+    neck.position.y = 1.44;
+    root.add(neck);
+
+    // Expressive Head Group
     const headGroup = new THREE.Group();
-    headGroup.position.y = 1.68;
+    headGroup.position.y = 1.72;
     root.add(headGroup);
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 24, 24), skinMat);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.31, 32, 32), skinMat);
+    head.scale.set(0.95, 1.06, 0.96);
     headGroup.add(head);
 
-    // Eyes
-    const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 12), darkMat);
-    leftEye.position.set(-0.11, 0.04, 0.28);
-    const rightEye = leftEye.clone();
-    rightEye.position.x = 0.11;
-    headGroup.add(leftEye, rightEye);
+    // Pixar Eyes (Sclera + Iris + Catchlight Sparkle + Animated Eyelids)
+    function makeEye(xPos) {
+      const eyeGrp = new THREE.Group();
+      eyeGrp.position.set(xPos, 0.04, 0.26);
+      const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.056, 18, 18), whiteMat);
+      const iris = new THREE.Mesh(new THREE.SphereGeometry(0.034, 16, 16), irisMat);
+      iris.position.z = 0.032;
+      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.011, 10, 10), whiteMat);
+      glint.position.set(0.012, 0.014, 0.058);
+      const lid = new THREE.Mesh(new THREE.SphereGeometry(0.059, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), skinMat);
+      lid.scale.y = 0.15;
+      eyeGrp.add(sclera, iris, glint, lid);
+      return { eyeGrp, lid };
+    }
+    const leftEye = makeEye(-0.105);
+    const rightEye = makeEye(0.105);
+    headGroup.add(leftEye.eyeGrp, rightEye.eyeGrp);
 
-    // Mouth (scales dynamically with voice volume)
-    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.035, 0.04), darkMat);
-    mouth.position.set(0, -0.11, 0.29);
+    // Expressive Eyebrows
+    const browGeo = new THREE.BoxGeometry(0.11, 0.022, 0.03);
+    const leftBrow = new THREE.Mesh(browGeo, hairMat);
+    leftBrow.position.set(-0.105, 0.125, 0.275);
+    leftBrow.rotation.z = 0.06;
+    const rightBrow = new THREE.Mesh(browGeo, hairMat);
+    rightBrow.position.set(0.105, 0.125, 0.275);
+    rightBrow.rotation.z = -0.06;
+    headGroup.add(leftBrow, rightBrow);
+
+    // Sculpted Nose
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.08, 14), skinMat);
+    nose.position.set(0, -0.015, 0.305);
+    nose.rotation.x = 0.25;
+    headGroup.add(nose);
+
+    // Expressive Smiling Mouth (Scales with voice & emotions)
+    const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.016, 10, 20, Math.PI), lipMat);
+    mouth.rotation.x = Math.PI;
+    mouth.position.set(0, -0.105, 0.285);
     headGroup.add(mouth);
 
-    // Hairstyles
+    // Cultural & Modern Hairstyles
     if (cfg.hairStyle === "afro") {
-      const afro = new THREE.Mesh(new THREE.SphereGeometry(0.38, 20, 20), hairMat);
-      afro.position.set(0, 0.11, -0.04);
+      const afro = new THREE.Mesh(new THREE.SphereGeometry(0.39, 28, 28), hairMat);
+      afro.position.set(0, 0.12, -0.04);
       headGroup.add(afro);
-    } else if (cfg.hairStyle === "bun") {
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.33, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.52), hairMat);
-      const bun = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 16), hairMat);
-      bun.position.set(0, 0.36, -0.12);
-      headGroup.add(cap, bun);
+    } else if (cfg.hairStyle === "curls") {
+      for (let i = 0; i < 26; i++) {
+        const ang = (i / 26) * Math.PI * 2;
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(0.095, 14, 14), hairMat);
+        puff.position.set(Math.cos(ang) * 0.27, 0.16 + Math.sin(i * 1.7) * 0.14, Math.sin(ang) * 0.25 - 0.04);
+        headGroup.add(puff);
+      }
     } else if (cfg.hairStyle === "locs") {
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.33, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.325, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
       headGroup.add(cap);
-      for (let i = -3; i <= 3; i++) {
-        const loc = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.025, 0.42, 8), hairMat);
-        loc.position.set(i * 0.08, -0.05, -0.22);
+      for (let i = -4; i <= 4; i++) {
+        const loc = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.024, 0.46, 10), hairMat);
+        loc.position.set(i * 0.072, -0.06, -0.22);
         headGroup.add(loc);
       }
+    } else if (cfg.hairStyle === "gele") {
+      const wrapMat = new THREE.MeshStandardMaterial({ color: "#f59e0b", roughness: 0.45 });
+      const wrap1 = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.09, 16, 32), wrapMat);
+      wrap1.rotation.x = Math.PI / 2.3;
+      wrap1.position.set(0, 0.18, -0.02);
+      const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.24, 0.22, 24), wrapMat);
+      fan.position.set(0.04, 0.32, -0.06);
+      fan.rotation.z = -0.18;
+      headGroup.add(wrap1, fan);
     } else {
-      // Clean Fade
-      const fade = new THREE.Mesh(new THREE.SphereGeometry(0.328, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.48), hairMat);
-      fade.position.y = 0.02;
-      headGroup.add(fade);
+      // Textured Taper Fade
+      const topHair = new THREE.Mesh(new THREE.SphereGeometry(0.325, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.52), hairMat);
+      topHair.position.set(0, 0.03, -0.01);
+      headGroup.add(topHair);
     }
 
-    // Accessories
-    if (cfg.accessory === "shades") {
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.09, 0.06), darkMat);
-      frame.position.set(0, 0.04, 0.31);
+    // Accessories (Wireless Earbuds, Shades, Crown)
+    if (cfg.accessory === "earbuds") {
+      const budL = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.012, 0.07, 10), whiteMat);
+      budL.position.set(-0.305, -0.01, 0.03);
+      const budR = budL.clone();
+      budR.position.x = 0.305;
+      headGroup.add(budL, budR);
+    } else if (cfg.accessory === "shades") {
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.085, 0.05), new THREE.MeshStandardMaterial({ color: "#090d16", metalness: 0.6 }));
+      frame.position.set(0, 0.04, 0.305);
       headGroup.add(frame);
     } else if (cfg.accessory === "crown") {
-      const goldMat = new THREE.MeshStandardMaterial({ color: "#fbbf24", metalness: 0.7, roughness: 0.25 });
-      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.19, 0.14, 8), goldMat);
-      crown.position.set(0, 0.35, 0);
+      const goldMat = new THREE.MeshStandardMaterial({ color: "#fbbf24", metalness: 0.78, roughness: 0.2 });
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.18, 0.13, 8), goldMat);
+      crown.position.set(0, 0.36, 0);
       headGroup.add(crown);
-    } else if (cfg.accessory === "headphones") {
-      const band = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.03, 8, 24, Math.PI), whiteMat);
-      band.position.y = 0.04;
-      const earL = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.06, 16), outfitMat);
-      earL.rotation.z = Math.PI / 2;
-      earL.position.set(-0.34, 0.02, 0);
-      const earR = earL.clone();
-      earR.position.x = 0.34;
-      headGroup.add(band, earL, earR);
     }
 
-    // Articulated Left & Right Arms
-    const leftArmPivot = new THREE.Group();
-    leftArmPivot.position.set(-0.44, 1.32, 0);
-    const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.65, 12), skinMat);
-    leftArm.position.y = -0.3;
-    leftArmPivot.add(leftArm);
+    // Articulated Arms + Hands (Capable of Holding Hands, Dancing & Waving)
+    function makeArm(side) {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.42, 1.34, 0);
+      const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.085, 0.42, 14), jacketMat);
+      sleeve.position.y = -0.2;
+      const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.32, 14), skinMat);
+      forearm.position.y = -0.52;
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 14), skinMat);
+      hand.position.y = -0.7;
+      pivot.add(sleeve, forearm, hand);
+      return pivot;
+    }
 
-    const rightArmPivot = new THREE.Group();
-    rightArmPivot.position.set(0.44, 1.32, 0);
-    const rightArm = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.65, 12), skinMat);
-    rightArm.position.y = -0.3;
-    rightArmPivot.add(rightArm);
-
+    const leftArmPivot = makeArm(-1);
+    const rightArmPivot = makeArm(1);
     root.add(leftArmPivot, rightArmPivot);
 
-    // Glow Ring Base
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.45, 0.55, 32),
-      new THREE.MeshBasicMaterial({ color: cfg.outfitColor || "#38bdf8", side: THREE.DoubleSide })
-    );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.02;
-    root.add(ring);
-
-    return { root, headGroup, mouth, leftArmPivot, rightArmPivot, ring };
+    return { root, headGroup, mouth, leftEye, rightEye, leftBrow, rightBrow, leftArmPivot, rightArmPivot };
   }
   const modal = document.createElement("div");
   modal.id = "a3d-lounge-modal";
@@ -160,11 +209,16 @@
   async function openAvatar3DLounge(convoId, peerName = "Partner", peerUserId = "") {
     if (!convoId) convoId = trackedConvoId || "demo-dm-lounge";
     modal.style.display = "flex";
-    modal.innerHTML = `<div style="margin:auto;font-size:14px;opacity:0.8;">🧍‍♂️ Initializing 3D Avatar Lounge...</div>`;
+    modal.innerHTML = `<div style="margin:auto;font-size:14px;opacity:0.85;">🧍‍♂️ Entering 3D Avatar Lounge...</div>`;
 
-    const THREE = await ensureThreeJs();
+    let THREE;
+    try {
+      THREE = await ensureThreeJs();
+    } catch (err) {
+      modal.innerHTML = `<div style="margin:auto;text-align:center;padding:20px;"><div style="color:#fca5a5;margin-bottom:12px;">${err.message}</div><button type="button" onclick="document.getElementById('a3d-lounge-modal').style.display='none'" class="xf-glass-btn active">Close</button></div>`;
+      return;
+    }
 
-    // Load saved avatar DNA if available
     try {
       const meRes = await origFetch("/api/avatar-3d/me", { headers: getAuthHeaders() });
       if (meRes.ok) {
@@ -175,9 +229,8 @@
 
     let mode = "lounge"; // 'lounge' | 'customize'
     let peerPresent = false;
-    let peerConfig = { skin: "#8d5524", hairStyle: "afro", hairColor: "#111827", outfitColor: "#a855f7", accessory: "shades" };
-    let myEmote = null;
-    let peerEmote = null;
+    let peerConfig = { skin: "#e0ac69", hairStyle: "curls", hairColor: "#7c2d12", outfitColor: "#3b5998", accessory: "earbuds" };
+    let activeAction = null; // { type: 'hold_hands' | 'dance_together' | 'wave' | 'laugh' | 'high_five', until }
     let myVoiceLevel = 0;
     let peerVoiceLevel = 0;
     let micActive = false;
@@ -206,19 +259,15 @@
 
       sock.off("avatar3d:peer_emote");
       sock.on("avatar3d:peer_emote", p => {
-        peerEmote = { type: p.emote, until: Date.now() + 2400 };
+        activeAction = { type: p.emote, until: Date.now() + (p.emote === "hold_hands" || p.emote === "dance_together" ? 8000 : 2800) };
         showFloatingBubble("peer", p.label || p.emote);
       });
 
       sock.off("avatar3d:peer_speak");
-      sock.on("avatar3d:peer_speak", p => {
-        peerVoiceLevel = Number(p.level || 0);
-      });
+      sock.on("avatar3d:peer_speak", p => { peerVoiceLevel = Number(p.level || 0); });
 
       sock.off("avatar3d:peer_bubble");
-      sock.on("avatar3d:peer_bubble", p => {
-        showFloatingBubble("peer", p.text);
-      });
+      sock.on("avatar3d:peer_bubble", p => { showFloatingBubble("peer", p.text); });
 
       sock.off("avatar3d:scene_changed");
       sock.on("avatar3d:scene_changed", p => {
@@ -235,7 +284,7 @@
       });
     }
 
-    let scene, camera, renderer, myRig, peerRig, floorMesh, ambientLight;
+    let scene, camera, renderer, myRig, peerRig, floorMesh, holoPanel1, holoPanel2;
 
     function showFloatingBubble(who, text) {
       const el = $(who === "me" ? "a3d-bubble-me" : "a3d-bubble-peer");
@@ -243,20 +292,24 @@
       el.textContent = text;
       el.style.opacity = "1";
       clearTimeout(el._t);
-      el._t = setTimeout(() => { el.style.opacity = "0"; }, 3200);
+      el._t = setTimeout(() => { el.style.opacity = "0"; }, 3400);
     }
 
     function applySceneTheme(sc) {
       if (!scene || !floorMesh) return;
       if (sc === "beach") {
         scene.background = new THREE.Color("#1e293b");
+        scene.fog = new THREE.FogExp2("#1e293b", 0.08);
         floorMesh.material.color.set("#d97706");
-      } else if (sc === "cyber") {
-        scene.background = new THREE.Color("#090d16");
-        floorMesh.material.color.set("#312e81");
-      } else {
+      } else if (sc === "rooftop") {
         scene.background = new THREE.Color("#07131e");
+        scene.fog = new THREE.FogExp2("#07131e", 0.09);
         floorMesh.material.color.set("#0f2942");
+      } else {
+        // Glass Tech Studio (Matches Reference Image Aesthetic)
+        scene.background = new THREE.Color("#16212e");
+        scene.fog = new THREE.FogExp2("#16212e", 0.075);
+        floorMesh.material.color.set("#243242");
       }
     }
 
@@ -267,24 +320,24 @@
 
       myRig = buildExpressiveAvatar(THREE, myAvatarConfig);
       if (mode === "customize") {
-        myRig.root.position.set(0, 0, 0);
+        myRig.root.position.set(0, 0, 0.4);
         myRig.root.rotation.y = 0;
       } else {
-        myRig.root.position.set(-0.85, 0, 0.2);
-        myRig.root.rotation.y = 0.42;
+        myRig.root.position.set(-0.68, 0, 0.25);
+        myRig.root.rotation.y = 0.28;
       }
       scene.add(myRig.root);
 
       if (mode === "lounge") {
         peerRig = buildExpressiveAvatar(THREE, peerConfig);
-        peerRig.root.position.set(0.85, 0, 0.2);
-        peerRig.root.rotation.y = -0.42;
+        peerRig.root.position.set(0.68, 0, 0.25);
+        peerRig.root.rotation.y = -0.28;
         scene.add(peerRig.root);
       }
 
       const statusBadge = $("a3d-peer-status");
       if (statusBadge) {
-        statusBadge.textContent = peerPresent ? `🟢 ${peerName} is Live in 3D` : `⏳ Waiting for ${peerName} (Previewing Companion)`;
+        statusBadge.textContent = peerPresent ? `🟢 ${peerName} Live in 3D` : `🧍‍♂️ 3D Studio with ${peerName}`;
       }
     }
 
@@ -292,27 +345,27 @@
       cancelAnimationFrame(animFrame);
 
       modal.innerHTML = `
-        <div style="padding:12px 14px;display:flex;align-items:center;justify-content:space-between;background:rgba(7,15,24,0.92);border-bottom:1px solid rgba(148,163,184,0.16);z-index:10;">
+        <div style="padding:12px 14px;display:flex;align-items:center;justify-content:space-between;background:rgba(10,18,28,0.94);border-bottom:1px solid rgba(148,163,184,0.16);z-index:10;">
           <button type="button" id="a3d-exit" class="xf-glass-btn" style="padding:5px 11px;">‹ Exit 3D</button>
           <span id="a3d-peer-status" style="font-size:11.5px;font-weight:800;color:#38bdf8;">
-            ${mode === "customize" ? "🎨 Avatar Creator Studio" : (peerPresent ? `🟢 ${peerName} Live` : `🧍‍♂️ 3D Lounge with ${peerName}`)}
+            ${mode === "customize" ? "🎨 Customize Your 3D Avatar" : (peerPresent ? `🟢 ${peerName} Live` : `🧍‍♂️ 3D Lounge with ${peerName}`)}
           </span>
           <button type="button" id="a3d-toggle-studio" class="xf-glass-btn active" style="padding:5px 11px;font-size:11.5px;">
-            ${mode === "lounge" ? "🎨 Edit Avatar" : "✅ Done"}
+            ${mode === "lounge" ? "🎨 Edit Avatar" : "✅ Save & Enter"}
           </button>
         </div>
 
         <div style="position:relative;flex:1;overflow:hidden;">
           <canvas id="a3d-canvas" style="width:100%;height:100%;display:block;"></canvas>
 
-          <div id="a3d-bubble-me" style="position:absolute;left:18%;top:22%;padding:8px 13px;border-radius:16px;background:rgba(56,189,248,0.92);color:#040b12;font-weight:850;font-size:12.5px;opacity:0;transition:opacity 0.25s;pointer-events:none;max-width:160px;"></div>
-          <div id="a3d-bubble-peer" style="position:absolute;right:18%;top:22%;padding:8px 13px;border-radius:16px;background:rgba(168,85,247,0.92);color:#fff;font-weight:850;font-size:12.5px;opacity:0;transition:opacity 0.25s;pointer-events:none;max-width:160px;"></div>
+          <div id="a3d-bubble-me" style="position:absolute;left:14%;top:18%;padding:8px 13px;border-radius:16px;background:rgba(56,189,248,0.92);color:#040b12;font-weight:850;font-size:12.5px;opacity:0;transition:opacity 0.25s;pointer-events:none;max-width:165px;"></div>
+          <div id="a3d-bubble-peer" style="position:absolute;right:14%;top:18%;padding:8px 13px;border-radius:16px;background:rgba(168,85,247,0.92);color:#fff;font-weight:850;font-size:12.5px;opacity:0;transition:opacity 0.25s;pointer-events:none;max-width:165px;"></div>
 
           ${mode === "lounge" ? `
             <div style="position:absolute;top:12px;left:12px;display:flex;gap:6px;">
-              ${["rooftop", "cyber", "beach"].map(sc => `
+              ${["studio", "rooftop", "beach"].map(sc => `
                 <button type="button" class="uh-chip ${myAvatarConfig.scene === sc ? "active" : ""}" data-a3d-sc="${sc}" style="padding:4px 10px;font-size:11px;">
-                  ${sc === "rooftop" ? "🌃 Rooftop" : sc === "cyber" ? "🔮 Cyber" : "🌅 Sunset"}
+                  ${sc === "studio" ? "🏢 Tech Studio" : sc === "rooftop" ? "🌃 Rooftop" : "🌅 Sunset"}
                 </button>
               `).join("")}
             </div>
@@ -322,27 +375,27 @@
         ${mode === "customize" ? `
           <div style="padding:14px 16px calc(20px + env(safe-area-inset-bottom));background:rgba(9,19,30,0.98);border-top:1px solid rgba(148,163,184,0.18);display:flex;flex-direction:column;gap:11px;z-index:10;">
             <div style="display:flex;align-items:center;justify-content:space-between;">
-              <span style="font-size:11.5px;font-weight:800;opacity:0.75;">SKIN TONE</span>
+              <span style="font-size:11.5px;font-weight:800;opacity:0.75;">COMPLEXION</span>
               <div style="display:flex;gap:8px;">
-                ${["#f1c27d", "#e0ac69", "#c68642", "#8d5524", "#5c3818"].map(c => `
+                ${["#f3cfb3", "#e0ac69", "#c68642", "#8d5524", "#523015"].map(c => `
                   <button type="button" data-skin="${c}" style="width:26px;height:26px;border-radius:50%;background:${c};border:${myAvatarConfig.skin === c ? "2px solid #fff" : "1px solid rgba(255,255,255,0.2)"};cursor:pointer;"></button>
                 `).join("")}
               </div>
             </div>
 
             <div style="display:flex;align-items:center;justify-content:space-between;">
-              <span style="font-size:11.5px;font-weight:800;opacity:0.75;">HAIRSTYLE</span>
-              <div style="display:flex;gap:6px;">
-                ${["fade", "afro", "locs", "bun"].map(h => `
-                  <button type="button" class="uh-chip ${myAvatarConfig.hairStyle === h ? "active" : ""}" data-hair="${h}" style="padding:4px 10px;font-size:11px;text-transform:capitalize;">${h}</button>
+              <span style="font-size:11.5px;font-weight:800;opacity:0.75;">CULTURAL HAIR</span>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                ${["fade", "afro", "curls", "locs", "gele"].map(h => `
+                  <button type="button" class="uh-chip ${myAvatarConfig.hairStyle === h ? "active" : ""}" data-hair="${h}" style="padding:4px 9px;font-size:11px;text-transform:capitalize;">${h}</button>
                 `).join("")}
               </div>
             </div>
 
             <div style="display:flex;align-items:center;justify-content:space-between;">
-              <span style="font-size:11.5px;font-weight:800;opacity:0.75;">OUTFIT</span>
+              <span style="font-size:11.5px;font-weight:800;opacity:0.75;">OUTFIT COLOR</span>
               <div style="display:flex;gap:8px;">
-                ${["#38bdf8", "#a855f7", "#10b981", "#f59e0b", "#f43f5e"].map(c => `
+                ${["#4d5d43", "#3b5998", "#38bdf8", "#a855f7", "#f59e0b"].map(c => `
                   <button type="button" data-outfit="${c}" style="width:26px;height:26px;border-radius:50%;background:${c};border:${myAvatarConfig.outfitColor === c ? "2px solid #fff" : "1px solid rgba(255,255,255,0.2)"};cursor:pointer;"></button>
                 `).join("")}
               </div>
@@ -351,7 +404,7 @@
             <div style="display:flex;align-items:center;justify-content:space-between;">
               <span style="font-size:11.5px;font-weight:800;opacity:0.75;">ACCESSORY</span>
               <div style="display:flex;gap:6px;">
-                ${["none", "shades", "headphones", "crown"].map(acc => `
+                ${["earbuds", "shades", "crown", "none"].map(acc => `
                   <button type="button" class="uh-chip ${myAvatarConfig.accessory === acc ? "active" : ""}" data-acc="${acc}" style="padding:4px 10px;font-size:11px;text-transform:capitalize;">${acc}</button>
                 `).join("")}
               </div>
@@ -359,12 +412,18 @@
           </div>
         ` : `
           <div style="padding:10px 14px calc(16px + env(safe-area-inset-bottom));background:rgba(9,19,30,0.98);border-top:1px solid rgba(148,163,184,0.18);display:flex;flex-direction:column;gap:9px;z-index:10;">
-            <div style="display:flex;gap:7px;overflow-x:auto;justify-content:center;">
-              <button type="button" class="uh-chip" data-emote="wave" data-label="👋 Hey!">👋 Wave</button>
-              <button type="button" class="uh-chip" data-emote="laugh" data-label="😂 Haha!">😂 Laugh</button>
-              <button type="button" class="uh-chip" data-emote="nod" data-label="👍 Got it">👍 Nod</button>
-              <button type="button" class="uh-chip" data-emote="dance" data-label="💃 Vibe!">💃 Dance</button>
-              <button type="button" id="a3d-mic-btn" class="xf-glass-btn ${micActive ? "active" : ""}" style="padding:4px 10px;font-size:11px;">${micActive ? "🎙️ Lip-Sync On" : "🔇 Mic Off"}</button>
+            <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;">
+              ${(window.A3D_ACTIVITIES || [
+                { id: "hold_hands", icon: "🤝", label: "Hold Hands", dur: 12000 },
+                { id: "dance_together", icon: "💃", label: "Dance Together", dur: 12000 },
+                { id: "wave", icon: "👋", label: "Wave", dur: 3000 },
+                { id: "laugh", icon: "😂", label: "Laugh", dur: 3200 }
+              ]).map(a => `
+                <button type="button" class="uh-chip" data-emote="${a.id}" data-label="${a.icon} ${a.label}" data-dur="${a.dur}" style="padding:5px 10px;font-size:11px;white-space:nowrap;flex-shrink:0;">
+                  ${a.icon} ${a.label}
+                </button>
+              `).join("")}
+              <button type="button" id="a3d-mic-btn" class="xf-glass-btn ${micActive ? "active" : ""}" style="padding:5px 10px;font-size:11px;flex-shrink:0;">${micActive ? "🎙️ Lip-Sync On" : "🔇 Mic Off"}</button>
             </div>
             <div style="display:flex;gap:8px;align-items:center;">
               <input id="a3d-chat-inp" class="field-input" placeholder="Say something in 3D bubble..." style="flex:1;border-radius:999px;padding:8px 13px;background:rgba(255,255,255,0.08);color:#fff;font-size:13px;">
@@ -376,84 +435,58 @@
 
       const canvas = $("a3d-canvas");
       scene = new THREE.Scene();
-      camera = new THREE.PerspectiveCamera(45, canvas.clientWidth / Math.max(1, canvas.clientHeight), 0.1, 100);
-      camera.position.set(0, 1.55, 3.8);
-      camera.lookAt(0, 1.15, 0);
+      camera = new THREE.PerspectiveCamera(40, canvas.clientWidth / Math.max(1, canvas.clientHeight), 0.1, 100);
+      camera.position.set(0, 1.52, 3.35);
+      camera.lookAt(0, 1.25, 0);
 
       renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
       renderer.setSize(canvas.clientWidth, canvas.clientHeight);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
-      ambientLight = new THREE.AmbientLight(0xffffff, 0.72);
-      const dirLight = new THREE.DirectionalLight(0xffffff, 0.85);
-      dirLight.position.set(2, 4, 3);
-      scene.add(ambientLight, dirLight);
+      const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.85);
+      const keyLight = new THREE.DirectionalLight(0xffedd5, 1.15);
+      keyLight.position.set(1.8, 3.6, 3.2);
+      const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.75);
+      rimLight.position.set(-2.5, 2.8, -2.5);
+      scene.add(hemiLight, keyLight, rimLight);
 
       floorMesh = new THREE.Mesh(
-        new THREE.CircleGeometry(3.2, 48),
-        new THREE.MeshStandardMaterial({ color: "#0f2942", roughness: 0.6 })
+        new THREE.CircleGeometry(4.5, 48),
+        new THREE.MeshStandardMaterial({ color: "#243242", roughness: 0.55 })
       );
       floorMesh.rotation.x = -Math.PI / 2;
       scene.add(floorMesh);
 
       applySceneTheme(myAvatarConfig.scene);
+      if (window.buildA3DWorldProps) {
+        if (window.__a3dProps) scene.remove(window.__a3dProps);
+        window.__a3dProps = window.buildA3DWorldProps(THREE, scene, myAvatarConfig.scene);
+      }
       rebuildSceneAvatars();
-
       const timeArr = new Uint8Array(64);
       function animate() {
         animFrame = requestAnimationFrame(animate);
-        const t = Date.now() * 0.003;
+        const now = Date.now();
+        const t = now * 0.003;
 
         if (micActive && micAnalyser) {
           micAnalyser.getByteTimeDomainData(timeArr);
           let sum = 0;
           for (let i = 0; i < timeArr.length; i++) sum += Math.abs(timeArr[i] - 128);
-          myVoiceLevel = Math.min(1, (sum / timeArr.length) / 22);
-          if (sock && Math.random() < 0.25) {
-            sock.emit("avatar3d:speak", { convoId, level: myVoiceLevel });
-          }
+          myVoiceLevel = Math.min(1, (sum / timeArr.length) / 20);
+          if (sock && Math.random() < 0.25) sock.emit("avatar3d:speak", { convoId, level: myVoiceLevel });
         } else {
           myVoiceLevel = 0;
         }
 
-        if (myRig) {
-          myRig.root.position.y = Math.sin(t) * 0.025;
-          myRig.mouth.scale.y = 1 + myVoiceLevel * 4.5;
-          if (mode === "customize") myRig.root.rotation.y += 0.008;
-
-          if (myEmote && Date.now() < myEmote.until) {
-            if (myEmote.type === "wave") myRig.rightArmPivot.rotation.z = Math.sin(t * 5) * 0.8 + 2.4;
-            if (myEmote.type === "laugh") myRig.headGroup.rotation.x = Math.sin(t * 7) * 0.25;
-            if (myEmote.type === "nod") myRig.headGroup.rotation.x = Math.sin(t * 4) * 0.3;
-            if (myEmote.type === "dance") {
-              myRig.root.rotation.y = Math.sin(t * 3) * 0.5;
-              myRig.leftArmPivot.rotation.z = Math.cos(t * 4) * 0.9 - 1.2;
-              myRig.rightArmPivot.rotation.z = Math.sin(t * 4) * 0.9 + 1.2;
-            }
-          } else {
-            myRig.rightArmPivot.rotation.z = 0.08;
-            myRig.leftArmPivot.rotation.z = -0.08;
-            myRig.headGroup.rotation.x = 0;
-          }
-        }
-
-        if (peerRig) {
-          peerRig.root.position.y = Math.sin(t + 1.4) * 0.025;
-          peerRig.mouth.scale.y = 1 + peerVoiceLevel * 4.5;
-          if (peerEmote && Date.now() < peerEmote.until) {
-            if (peerEmote.type === "wave") peerRig.rightArmPivot.rotation.z = Math.sin(t * 5) * 0.8 + 2.4;
-            if (peerEmote.type === "laugh") peerRig.headGroup.rotation.x = Math.sin(t * 7) * 0.25;
-            if (peerEmote.type === "nod") peerRig.headGroup.rotation.x = Math.sin(t * 4) * 0.3;
-            if (peerEmote.type === "dance") peerRig.root.rotation.y = -0.42 + Math.sin(t * 3) * 0.5;
-          } else {
-            peerRig.rightArmPivot.rotation.z = 0.08;
-            peerRig.headGroup.rotation.x = 0;
-          }
+        if (window.applyA3DChoreography) {
+          window.applyA3DChoreography({ myRig, peerRig, activeAction, now, t, mode, myVoiceLevel, peerVoiceLevel });
         }
 
         renderer.render(scene, camera);
       }
       animate();
+
       $("a3d-exit").onclick = () => {
         cancelAnimationFrame(animFrame);
         if (micStream) { micStream.getTracks().forEach(tr => tr.stop()); micStream = null; }
@@ -482,7 +515,6 @@
       modal.querySelectorAll("[data-a3d-sc]").forEach(b => {
         b.onclick = () => {
           myAvatarConfig.scene = b.dataset.a3dSc;
-          applySceneTheme(myAvatarConfig.scene);
           if (sock) sock.emit("avatar3d:scene", { convoId, scene: myAvatarConfig.scene });
           drawUI();
         };
@@ -492,7 +524,8 @@
         b.onclick = () => {
           const emote = b.dataset.emote;
           const label = b.dataset.label;
-          myEmote = { type: emote, until: Date.now() + 2400 };
+          const dur = Number(b.dataset.dur || 3500);
+          activeAction = { type: emote, until: Date.now() + dur };
           showFloatingBubble("me", label);
           if (sock) sock.emit("avatar3d:emote", { convoId, emote, label });
         };
@@ -535,7 +568,6 @@
 
   window.openAvatar3DLounge = openAvatar3DLounge;
 
-     // Inject "🧍‍♂️ 3D" button directly next to "Auto VN" in the active DM composer pill
   setInterval(() => {
     const quickAvn = $("quick-autovn-btn");
     const pill = $("composer-input-pill");
