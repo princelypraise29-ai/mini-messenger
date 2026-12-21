@@ -37,12 +37,12 @@
     return headers;
   }
 
-  let engineCache = null;
+    let engineCache = null;
   async function loadGltfEngine() {
     if (engineCache) return engineCache;
     const [THREE, loaderMod] = await Promise.all([
-      import("/vendor/three.module.js"),
-      import("/vendor/GLTFLoader.js")
+      import("three"),
+      import("three/addons/loaders/GLTFLoader.js")
     ]);
     engineCache = { THREE, GLTFLoader: loaderMod.GLTFLoader };
     return engineCache;
