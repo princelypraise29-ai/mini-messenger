@@ -112,12 +112,13 @@ app.use('/vendor/three', express.static(path.join(__dirname, 'node_modules/three
 app.use('/vendor/addons', express.static(path.join(__dirname, 'node_modules/three/examples/jsm')));
 const glbMemoryCache = new Map();
 app.get('/api/avatar-3d/preset/:name', async (req, res) => {
- const ghBase = ['https://raw', 'githubusercontent', 'com', 'mrdoob', 'three.js', 'dev', 'examples', 'models', 'gltf'].join('/');
-const allowed = {
-  amara: `${ghBase}/Michelle.glb`,
-  marcus: `${ghBase}/Soldier.glb`,
-  cyber: `${ghBase}/RobotExpressive/RobotExpressive.glb`
-};
+   const ghHost = ['raw', 'githubusercontent', 'com'].join('.');
+  const ghPath = 'mrdoob/three.js/dev/examples/models/gltf';
+  const allowed = {
+    amara: `https://${ghHost}/${ghPath}/Michelle.glb`,
+    marcus: `https://${ghHost}/${ghPath}/Soldier.glb`,
+    cyber: `https://${ghHost}/${ghPath}/RobotExpressive/RobotExpressive.glb`
+  };
 
   const targetUrl = allowed[req.params.name] || allowed.amara;
   try {
