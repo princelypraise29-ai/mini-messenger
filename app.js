@@ -110,6 +110,14 @@ app.get('/avatar-3d-worlds.js', (req, res) => {
 app.get('/vendor/three.min.js', (req, res) => {
   res.sendFile(require('path').join(__dirname, 'node_modules/three/build/three.min.js'));
 });
+app.get('/vendor/three.module.js', (req, res) => {
+  res.type('application/javascript');
+  res.sendFile(require('path').join(__dirname, 'node_modules/three/build/three.module.js'));
+});
+app.get('/vendor/GLTFLoader.js', (req, res) => {
+  res.type('application/javascript');
+  res.sendFile(require('path').join(__dirname, 'node_modules/three/examples/jsm/loaders/GLTFLoader.js'));
+});
 
 app.post('/api/upload', upload.single('media'), async (req, res) => {
   try {
