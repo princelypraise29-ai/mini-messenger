@@ -89,7 +89,7 @@
 
           applyHumanoidTints(THREE, model, cfg);
 
-          // Normalize height to 1.65m and center feet on floor y=0
+                   // Normalize height to 1.65m and center X, Y, Z cleanly on floor y=0
           const box = new THREE.Box3().setFromObject(model);
           const size = new THREE.Vector3();
           box.getSize(size);
@@ -97,8 +97,15 @@
             const scale = 1.65 / size.y;
             model.scale.setScalar(scale);
           }
+
+          // Wrap in a pivot group so X/Z center is always exact regardless of GLB origin
+          const pivot = new THREE.Group();
           const box2 = new THREE.Box3().setFromObject(model);
-          model.position.y = -box2.min.y;
+          const center2 = new THREE.Vector3();
+          box2.getCenter(center2);
+          model.position.set(-center2.x, -box2.min.y, -center2.z);
+          if (url.includes("marcus")) model.rotation.y = Math.PI;
+          pivot.add(model);
 
           const mixer = gltf.animations?.length ? new THREE.AnimationMixer(model) : null;
           if (mixer && gltf.animations[0]) {
@@ -107,7 +114,8 @@
             action.play();
           }
 
-          resolve({ root: model, bones, morphMeshes, mixer });
+          resolve({ root: pivot, bones, morphMeshes, mixer });
+
         },
         undefined,
         (err) => reject(err)
@@ -339,19 +347,46 @@
         `}
       `;
 
-      const canvas = $("a3d-canvas");
+            const canvas = $("a3d-canvas");
       const w = canvas.parentElement?.clientWidth || window.innerWidth;
-      const h = canvas.parentElement?.clientHeight || (window.innerHeight - 170);
+      const h = canvas.parentElement?.clientHeight || (window.innerHeight - 180);
       scene = new THREE.Scene();
-      camera = new THREE.PerspectiveCamera(38, w / Math.max(1, h), 0.1, 100);
-      camera.position.set(0, 1.25, 2.85);
-      camera.lookAt(0, 1.05, 0);
+
+      // Portrait-optimized FOV (52°) & distance (4.6m) so full body + surroundings fit cleanly
+      camera = new THREE.PerspectiveCamera(52, w / Math.max(1, h), 0.1, 100);
+      let camAngle = 0;
+      let camRadius = mode === "customize" ? 3.4 : 4.5;
+      let camHeight = 1.15;
+
+      function updateCameraOrbit() {
+        camera.position.set(
+          Math.sin(camAngle) * camRadius,
+          camHeight,
+          Math.cos(camAngle) * camRadius
+        );
+        camera.lookAt(0, 0.92, 0);
+      }
+      updateCameraOrbit();
+
+      // Touch & mouse drag to rotate 360° around avatars
+      let dragStartX = null;
+      canvas.onpointerdown = e => { dragStartX = e.clientX; };
+      canvas.onpointermove = e => {
+        if (dragStartX === null) return;
+        const dx = e.clientX - dragStartX;
+        dragStartX = e.clientX;
+        camAngle -= dx * 0.01;
+        updateCameraOrbit();
+      };
+      canvas.onpointerup = () => { dragStartX = null; };
+      canvas.onpointercancel = () => { dragStartX = null; };
 
       renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
       renderer.setSize(w, h, false);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.2;
+      renderer.toneMappingExposure = 1.25;
+
 
       const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 1.1);
       const keyLight = new THREE.DirectionalLight(0xffedd5, 1.5);
