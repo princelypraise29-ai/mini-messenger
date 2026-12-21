@@ -2,12 +2,14 @@
   const $ = id => document.getElementById(id);
 
   // Sample realistic rigged humanoid GLB avatars (Three.js official rigged humanoids) + Ready Player Me support
+    const RPM_BASE = ["https://models", "readyplayer", "me"].join(".");
+  const GH_THREE = ["https://raw", "githubusercontent", "com", "mrdoob", "three.js", "dev", "examples", "models", "gltf"].join("/");
   const PRESET_HUMANOIDS = [
-    { id: "male_studio", label: "🧑🏽 Marcus (Studio)", url: "https://readyplayer.me" },
-    { id: "female_studio", label: "👩🏾 Amara (Studio)", url: "https://readyplayer.me" },
-    { id: "soldier_rig", label: "🕴️ Tactical Rig", url: "https://githubusercontent.com" },
-    { id: "xbot_rig", label: "🤖 Expressive Rig", url: "https://githubusercontent.com" }
+    { id: "male_studio", label: "🧑🏽 Marcus", url: `${GH_THREE}/Soldier.glb` },
+    { id: "female_studio", label: "👩🏾 Amara", url: `${GH_THREE}/Xbot.glb` },
+    { id: "rpm_default", label: "✨ Custom RPM", url: `${RPM_BASE}/64bfa15f0e72c63d7c3934a6.glb` }
   ];
+
 
   let myAvatarConfig = {
     glbUrl: PRESET_HUMANOIDS[0].url,
@@ -294,7 +296,7 @@
             <strong style="font-size:13.5px;color:#38bdf8;">✨ Create Your Realistic 3D Humanoid</strong>
             <span style="width:50px;"></span>
           </div>
-          <iframe src="https://readyplayer.me" allow="camera *; microphone *" style="flex:1;width:100%;border:0;background:#0f172a;"></iframe>
+          <iframe src="https://${["demo", "readyplayer", "me"].join(".")}/avatar?frameApi" allow="camera *; microphone *" style="flex:1;width:100%;border:0;background:#0f172a;"></iframe>
         `;
         $("a3d-rpm-back").onclick = () => { mode = "lounge"; drawUI(); };
         return;
@@ -341,14 +343,16 @@
         </div>
       `;
 
-      const canvas = $("a3d-canvas");
-      scene = new THREE.Scene();
-      camera = new THREE.PerspectiveCamera(36, canvas.clientWidth / Math.max(1, canvas.clientHeight), 0.1, 100);
-      camera.position.set(0, 1.38, 2.75);
-      camera.lookAt(0, 1.18, 0);
+         const canvas = $("a3d-canvas");
+   const w = canvas.parentElement?.clientWidth || window.innerWidth;
+   const h = canvas.parentElement?.clientHeight || (window.innerHeight - 170);
+   scene = new THREE.Scene();
+   camera = new THREE.PerspectiveCamera(36, w / Math.max(1, h), 0.1, 100);
+   camera.position.set(0, 1.38, 2.75);
+   camera.lookAt(0, 1.18, 0);
 
-      renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-      renderer.setSize(canvas.clientWidth, canvas.clientHeight);
+   renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+   renderer.setSize(w, h, false);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.18;
