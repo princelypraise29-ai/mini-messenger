@@ -110,6 +110,28 @@ app.get('/avatar-3d-worlds.js', (req, res) => {
 const path = require('path');
 app.use('/vendor/three', express.static(path.join(__dirname, 'node_modules/three/build')));
 app.use('/vendor/addons', express.static(path.join(__dirname, 'node_modules/three/examples/jsm')));
+const glbMemoryCache = new Map();
+app.get('/api/avatar-3d/preset/:name', async (req, res) => {
+  const allowed = {
+    marcus: 'https://githubusercontent.com',
+    amara: 'https://githubusercontent.com',
+    cyber: 'https://githubusercontent.com'
+  };
+  const targetUrl = allowed[req.params.name] || allowed.amara;
+  try {
+    if (!glbMemoryCache.has(targetUrl)) {
+      const resp = await fetch(targetUrl);
+      if (!resp.ok) throw new Error('Model fetch failed');
+      const buf = Buffer.from(await resp.arrayBuffer());
+      glbMemoryCache.set(targetUrl, buf);
+    }
+    res.setHeader('Content-Type', 'model/gltf-binary');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.send(glbMemoryCache.get(targetUrl));
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
 
 
 app.post('/api/upload', upload.single('media'), async (req, res) => {
