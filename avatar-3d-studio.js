@@ -1,17 +1,14 @@
 (() => {
   const $ = id => document.getElementById(id);
 
-  const PRESET_HUMANOIDS = [
-    { id: "amara", label: "👩🏾 Amara (Stylized 3D)", url: "/api/avatar-3d/preset/amara" },
-    { id: "marcus", label: "🧑🏽 Marcus (3D Rig)", url: "/api/avatar-3d/preset/marcus" },
-    { id: "cyber", label: "🤖 Neo (Expressive)", url: "/api/avatar-3d/preset/cyber" }
-  ];
-
   let myAvatarConfig = {
-    glbUrl: PRESET_HUMANOIDS[0].url,
-    skinTint: "",
-    outfitTint: "",
-    scene: "restaurant"
+    gender: "female",
+    skin: "#8d5524",
+    hairStyle: "afro",
+    hairColor: "#111827",
+    faceStyle: "smile",
+    outfitColor: "#38bdf8",
+    scene: "street"
   };
 
   let trackedConvoId = "";
@@ -37,216 +34,266 @@
     return headers;
   }
 
-  let engineCache = null;
-  async function loadGltfEngine() {
-    if (engineCache) return engineCache;
-    const [THREE, loaderMod] = await Promise.all([
-      import("three"),
-      import("three/addons/loaders/GLTFLoader.js")
-    ]);
-    engineCache = { THREE, GLTFLoader: loaderMod.GLTFLoader };
-    return engineCache;
+  let threeCache = null;
+  async function loadThree() {
+    if (threeCache) return threeCache;
+    threeCache = await import("three");
+    return threeCache;
   }
 
-  function applyHumanoidTints(THREE, model, cfg) {
-    if (!model) return;
-    model.traverse((obj) => {
-      if (!obj.isMesh || !obj.material) return;
-      const matName = (obj.material.name || obj.name || "").toLowerCase();
-      if (cfg.skinTint && (matName.includes("skin") || matName.includes("body") || matName.includes("head"))) {
-        obj.material = obj.material.clone();
-        obj.material.color = new THREE.Color(cfg.skinTint);
-      } else if (cfg.outfitTint && (matName.includes("cloth") || matName.includes("shirt") || matName.includes("jacket") || matName.includes("suit") || matName.includes("alpha_surface"))) {
-        obj.material = obj.material.clone();
-        obj.material.color = new THREE.Color(cfg.outfitTint);
-      }
+  // Sculpted Expressive Male/Female 3D Humanoid Rig
+  function buildCustomizableHumanoid(THREE, cfg) {
+    const isFem = cfg.gender === "female";
+    const root = new THREE.Group();
+    const skinMat = new THREE.MeshStandardMaterial({ color: cfg.skin || "#8d5524", roughness: 0.45 });
+    const outfitMat = new THREE.MeshStandardMaterial({ color: cfg.outfitColor || "#38bdf8", roughness: 0.5 });
+    const pantsMat = new THREE.MeshStandardMaterial({ color: "#1e293b", roughness: 0.65 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: cfg.hairColor || "#111827", roughness: 0.65 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.15 });
+    const irisMat = new THREE.MeshStandardMaterial({ color: "#1e1b18", roughness: 0.15 });
+    const lipMat = new THREE.MeshStandardMaterial({ color: isFem ? "#be185d" : "#7f3f3b", roughness: 0.4 });
+
+    // Legs & Shoes
+    [-0.11, 0.11].forEach(x => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(isFem ? 0.072 : 0.082, 0.058, 0.72, 16), pantsMat);
+      leg.position.set(x, 0.36, 0);
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.2), whiteMat);
+      shoe.position.set(x, 0.035, 0.04);
+      root.add(leg, shoe);
     });
-  }
 
-  function loadRiggedHumanoid(THREE, GLTFLoader, cfg) {
-    const url = cfg?.glbUrl || PRESET_HUMANOIDS[0].url;
-    return new Promise((resolve, reject) => {
-      const loader = new GLTFLoader();
-      loader.load(
-        url,
-        (gltf) => {
-          const model = gltf.scene;
-          const bones = {};
-          const morphMeshes = [];
+    // Torso (Tailored silhouette for Female vs Male)
+    const torso = new THREE.Mesh(
+      new THREE.CylinderGeometry(isFem ? 0.19 : 0.24, isFem ? 0.16 : 0.2, 0.62, 22),
+      outfitMat
+    );
+    torso.position.y = 1.02;
+    root.add(torso);
 
-          model.traverse((obj) => {
-            if (obj.isMesh) {
-              obj.castShadow = true;
-              obj.receiveShadow = true;
-              if (obj.morphTargetDictionary && obj.morphTargetInfluences) {
-                morphMeshes.push(obj);
-              }
-            }
-            if (obj.isBone) {
-              bones[obj.name] = obj;
-            }
-          });
+    // Neck & Head Group
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.14, 14), skinMat);
+    neck.position.y = 1.38;
+    root.add(neck);
 
-          applyHumanoidTints(THREE, model, cfg);
+    const headGroup = new THREE.Group();
+    headGroup.position.y = 1.58;
+    root.add(headGroup);
 
-                   // Normalize height to 1.65m and center X, Y, Z cleanly on floor y=0
-          model.updateMatrixWorld(true);
-          const box = new THREE.Box3().setFromObject(model);
-          const size = new THREE.Vector3();
-          box.getSize(size);
-          if (size.y > 0) {
-            const scale = 1.6 / size.y;
-            model.scale.setScalar(scale);
-          }
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 28, 28), skinMat);
+    head.scale.set(0.94, 1.05, 0.96);
+    headGroup.add(head);
 
-          model.updateMatrixWorld(true);
-          const pivot = new THREE.Group();
-          const box2 = new THREE.Box3().setFromObject(model);
-          const center2 = new THREE.Vector3();
-          box2.getCenter(center2);
-          model.position.set(-center2.x, -box2.min.y, -center2.z);
-          if (url.includes("marcus")) model.rotation.y = Math.PI;
-          pivot.add(model);
+    // Eyes with Catchlight Sparkle
+    [-0.072, 0.072].forEach(ex => {
+      const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.038, 14, 14), whiteMat);
+      sclera.position.set(ex, 0.03, 0.175);
+      const iris = new THREE.Mesh(new THREE.SphereGeometry(0.022, 12, 12), irisMat);
+      iris.position.set(ex, 0.03, 0.198);
+      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.007, 8, 8), whiteMat);
+      glint.position.set(ex + 0.008, 0.038, 0.215);
+      headGroup.add(sclera, iris, glint);
+    });
 
+    // Mouth (Animates dynamically when speaking)
+    const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.012, 10, 18, Math.PI), lipMat);
+    mouth.rotation.x = Math.PI;
+    mouth.position.set(0, -0.068, 0.192);
+    headGroup.add(mouth);
 
-          const mixer = gltf.animations?.length ? new THREE.AnimationMixer(model) : null;
-          if (mixer && gltf.animations[0]) {
-            const action = mixer.clipAction(gltf.animations[0]);
-            action.timeScale = 0.65;
-            action.play();
-          }
-
-          resolve({ root: pivot, bones, morphMeshes, mixer });
-
-        },
-        undefined,
-        (err) => reject(err)
+    // Facial Accessories (Shades or Glasses)
+    if (cfg.faceStyle === "shades" || cfg.faceStyle === "glasses") {
+      const frameColor = cfg.faceStyle === "shades" ? "#090d16" : "#38bdf8";
+      const frame = new THREE.Mesh(
+        new THREE.BoxGeometry(0.32, 0.062, 0.035),
+        new THREE.MeshStandardMaterial({ color: frameColor, transparent: cfg.faceStyle === "glasses", opacity: cfg.faceStyle === "glasses" ? 0.55 : 1 })
       );
-    });
-  }
-
-  function animateHumanoidBones(rig, { isMe, activeAction, now, t, mode, voiceLevel }) {
-    if (!rig || !rig.root) return;
-    const b = rig.bones || {};
-    const act = activeAction && now < activeAction.until ? activeAction.type : null;
-
-    (rig.morphMeshes || []).forEach((mesh) => {
-      const dict = mesh.morphTargetDictionary;
-      const inf = mesh.morphTargetInfluences;
-      if (!dict || !inf) return;
-      if (dict.mouthOpen !== undefined) inf[dict.mouthOpen] = Math.min(0.85, voiceLevel * 1.4);
-      if (dict.jawOpen !== undefined) inf[dict.jawOpen] = Math.min(0.75, voiceLevel * 1.2);
-      if (dict.mouthSmile !== undefined) inf[dict.mouthSmile] = act === "laugh" ? 0.95 : 0.45;
-    });
-
-    const rArm = b.RightArm || b.mixamorigRightArm;
-    const rForeArm = b.RightForeArm || b.mixamorigRightForeArm;
-    const lArm = b.LeftArm || b.mixamorigLeftArm;
-    const lForeArm = b.LeftForeArm || b.mixamorigLeftForeArm;
-    const head = b.Head || b.mixamorigHead;
-
-    if (mode === "customize") {
-      rig.root.position.x = 0;
-      rig.root.position.z = 0.25;
-      rig.root.rotation.y += 0.008;
-      return;
+      frame.position.set(0, 0.03, 0.205);
+      headGroup.add(frame);
     }
 
-    const side = isMe ? -1 : 1;
-
-    if (act === "hold_hands") {
-      rig.root.position.x = side * 0.34;
-      rig.root.position.z = 0.28;
-      rig.root.rotation.y = isMe ? 0.55 : -0.55;
-      if (isMe && rArm) { rArm.rotation.set(-0.55, 0.2, -0.55); if (rForeArm) rForeArm.rotation.set(-0.35, 0, 0); }
-      if (!isMe && lArm) { lArm.rotation.set(-0.55, -0.2, 0.55); if (lForeArm) lForeArm.rotation.set(-0.35, 0, 0); }
-      if (head) head.rotation.y = isMe ? 0.25 : -0.25;
-    } else if (act === "hug") {
-      rig.root.position.x = side * 0.2;
-      rig.root.position.z = 0.32;
-      rig.root.rotation.y = isMe ? 0.95 : -0.95;
-      if (rArm) rArm.rotation.set(-0.9, 0.4, -0.4);
-      if (lArm) lArm.rotation.set(-0.9, -0.4, 0.4);
-    } else if (act === "dance_together") {
-      const sway = Math.sin(t * 2.5) * 0.22;
-      rig.root.position.x = side * 0.48 + sway;
-      rig.root.rotation.y = (isMe ? 0.35 : -0.35) + Math.sin(t * 1.25) * 0.28;
-      if (rArm) rArm.rotation.set(-0.6, 0, -0.4 + Math.sin(t * 2.5) * 0.45);
-      if (lArm) lArm.rotation.set(-0.6, 0, 0.4 - Math.cos(t * 2.5) * 0.45);
-    } else if (act === "wave") {
-      rig.root.position.x = side * 0.55;
-      rig.root.rotation.y = isMe ? 0.28 : -0.28;
-      if (isMe && rArm) { rArm.rotation.set(-0.2, 0, 0.9); if (rForeArm) rForeArm.rotation.z = Math.sin(t * 6) * 0.45; }
+    // Cultural & Modern Hairstyles
+    if (cfg.hairStyle === "afro") {
+      const afro = new THREE.Mesh(new THREE.SphereGeometry(0.27, 24, 24), hairMat);
+      afro.position.set(0, 0.08, -0.03);
+      headGroup.add(afro);
+    } else if (cfg.hairStyle === "ponytail") {
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.22, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.52), hairMat);
+      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.04, 0.34, 12), hairMat);
+      tail.position.set(0, 0.04, -0.22);
+      tail.rotation.x = 0.35;
+      headGroup.add(cap, tail);
+    } else if (cfg.hairStyle === "locs") {
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.22, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
+      headGroup.add(cap);
+      for (let i = -3; i <= 3; i++) {
+        const loc = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.016, 0.36, 8), hairMat);
+        loc.position.set(i * 0.052, -0.05, -0.15);
+        headGroup.add(loc);
+      }
+    } else if (cfg.hairStyle === "curls") {
+      for (let i = 0; i < 18; i++) {
+        const ang = (i / 18) * Math.PI * 2;
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 12), hairMat);
+        puff.position.set(Math.cos(ang) * 0.18, 0.11 + Math.sin(i * 1.7) * 0.09, Math.sin(ang) * 0.17 - 0.02);
+        headGroup.add(puff);
+      }
     } else {
-      rig.root.position.x = side * 0.55;
-      rig.root.position.z = 0.22;
-      rig.root.rotation.y = isMe ? 0.28 : -0.28;
+      const fade = new THREE.Mesh(new THREE.SphereGeometry(0.22, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), hairMat);
+      fade.position.y = 0.02;
+      headGroup.add(fade);
     }
+
+    // Articulated Arms & Hands
+    function buildArm(side) {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * (isFem ? 0.25 : 0.3), 1.28, 0);
+      const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.058, 0.28, 12), outfitMat);
+      sleeve.position.y = -0.14;
+      const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.045, 0.26, 12), skinMat);
+      forearm.position.y = -0.39;
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 12), skinMat);
+      hand.position.y = -0.54;
+      pivot.add(sleeve, forearm, hand);
+      return pivot;
+    }
+
+    const leftArm = buildArm(-1);
+    const rightArm = buildArm(1);
+    root.add(leftArm, rightArm);
+
+    return { root, mouth, bones: { Head: headGroup, LeftArm: leftArm, RightArm: rightArm } };
   }
   const modal = document.createElement("div");
   modal.id = "a3d-lounge-modal";
   modal.style.cssText = "display:none;position:fixed;inset:0;z-index:4550;background:#050b12;color:#f8fafc;flex-direction:column;overflow:hidden;";
   document.body.appendChild(modal);
 
-  async function openAvatar3DLounge(convoId, peerName = "Partner", peerUserId = "") {
+  async function openAvatar3DLounge(convoId, peerName = "Partner") {
     if (!convoId) convoId = trackedConvoId || "demo-dm-lounge";
     modal.style.display = "flex";
-    modal.innerHTML = `<div style="margin:auto;text-align:center;font-size:14px;opacity:0.85;">✨ Loading Sculpted 3D Humanoids...</div>`;
+    modal.innerHTML = `<div style="margin:auto;font-size:14px;opacity:0.85;">🧍‍♂️ Entering 3D World...</div>`;
 
-    let THREE, GLTFLoader;
-    try {
-      const eng = await loadGltfEngine();
-      THREE = eng.THREE;
-      GLTFLoader = eng.GLTFLoader;
-    } catch (err) {
-      modal.innerHTML = `<div style="margin:auto;text-align:center;padding:20px;"><div style="color:#fca5a5;margin-bottom:12px;">${err.message}</div><button type="button" onclick="document.getElementById('a3d-lounge-modal').style.display='none'" class="xf-glass-btn active">Close</button></div>`;
-      return;
-    }
+    const THREE = await loadThree();
 
     try {
       const meRes = await origFetch("/api/avatar-3d/me", { headers: getAuthHeaders() });
       if (meRes.ok) {
         const d = await meRes.json();
-        if (d.avatarConfig?.glbUrl) myAvatarConfig = { ...myAvatarConfig, ...d.avatarConfig };
+        if (d.avatarConfig) myAvatarConfig = { ...myAvatarConfig, ...d.avatarConfig };
       }
     } catch (_) {}
 
     let mode = "lounge"; // 'lounge' | 'customize'
     let peerPresent = false;
-    let peerConfig = { glbUrl: PRESET_HUMANOIDS[1].url };
+    let peerConfig = { gender: "male", skin: "#c68642", hairStyle: "fade", hairColor: "#111827", faceStyle: "smile", outfitColor: "#a855f7" };
     let activeAction = null;
+    let pendingInvite = null; // { emote, label, dur, fromName }
     let myVoiceLevel = 0;
     let peerVoiceLevel = 0;
-    let micActive = false;
-    let micStream = null;
+    let voiceLive = false;
+    let localAudioStream = null;
+    let voicePc = null;
     let micAnalyser = null;
     let animFrame = null;
 
+    // Hidden audio element so both users hear each other's live voice
+    let remoteAudioEl = $("a3d-remote-audio");
+    if (!remoteAudioEl) {
+      remoteAudioEl = document.createElement("audio");
+      remoteAudioEl.id = "a3d-remote-audio";
+      remoteAudioEl.autoplay = true;
+      document.body.appendChild(remoteAudioEl);
+    }
+
     const sock = window.socket || (typeof socket !== "undefined" ? socket : null);
+
+    async function setupLiveVoicePeer(isCaller) {
+      if (voicePc) voicePc.close();
+      voicePc = new RTCPeerConnection({
+        iceServers: [{ urls: ["stun", "https://google.com", "19302"].join(":") }]
+      });
+      if (localAudioStream) {
+        localAudioStream.getTracks().forEach(tr => voicePc.addTrack(tr, localAudioStream));
+      }
+      voicePc.ontrack = ev => {
+        if (ev.streams[0]) remoteAudioEl.srcObject = ev.streams[0];
+      };
+      voicePc.onicecandidate = ev => {
+        if (ev.candidate && sock) {
+          sock.emit("avatar3d:voice_signal", { convoId, candidate: ev.candidate });
+        }
+      };
+      if (isCaller && sock) {
+        const offer = await voicePc.createOffer();
+        await voicePc.setLocalDescription(offer);
+        sock.emit("avatar3d:voice_signal", { convoId, sdp: offer });
+      }
+    }
+
     if (sock) {
-      sock.emit("avatar3d:join", { convoId, peerUserId, avatarConfig: myAvatarConfig });
+      sock.emit("avatar3d:join", { convoId, avatarConfig: myAvatarConfig });
+
       sock.off("avatar3d:peer_joined");
       sock.on("avatar3d:peer_joined", p => {
         peerPresent = true;
-        if (p.avatarConfig?.glbUrl) peerConfig = p.avatarConfig;
+        if (p.avatarConfig) peerConfig = { ...peerConfig, ...p.avatarConfig };
         sock.emit("avatar3d:sync_state", { convoId, avatarConfig: myAvatarConfig });
         if (mode === "lounge") rebuildAvatars();
       });
+
       sock.off("avatar3d:peer_state");
       sock.on("avatar3d:peer_state", p => {
         peerPresent = true;
-        if (p.avatarConfig?.glbUrl) peerConfig = p.avatarConfig;
+        if (p.avatarConfig) peerConfig = { ...peerConfig, ...p.avatarConfig };
         if (mode === "lounge") rebuildAvatars();
       });
-      sock.off("avatar3d:peer_emote");
-      sock.on("avatar3d:peer_emote", p => {
-        activeAction = { type: p.emote, until: Date.now() + 9000 };
-        showFloatingBubble("peer", p.label || p.emote);
+
+      // Partner calls out for an activity -> show Accept banner
+      sock.off("avatar3d:action_request");
+      sock.on("avatar3d:action_request", p => {
+        pendingInvite = p;
+        showFloatingBubble("peer", `Come ${p.label} with me!`);
+        drawUI();
       });
+
+      // Both avatars execute the accepted activity simultaneously
+      sock.off("avatar3d:action_start");
+      sock.on("avatar3d:action_start", p => {
+        pendingInvite = null;
+        activeAction = { type: p.emote, until: Date.now() + Number(p.dur || 10000) };
+        showFloatingBubble("me", p.label);
+        showFloatingBubble("peer", p.label);
+        drawUI();
+      });
+
+      sock.off("avatar3d:voice_signal");
+      sock.on("avatar3d:voice_signal", async p => {
+        try {
+          if (p.sdp) {
+            if (p.sdp.type === "offer") {
+              if (!localAudioStream) {
+                localAudioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+              }
+              await setupLiveVoicePeer(false);
+              await voicePc.setRemoteDescription(new RTCSessionDescription(p.sdp));
+              const ans = await voicePc.createAnswer();
+              await voicePc.setLocalDescription(ans);
+              sock.emit("avatar3d:voice_signal", { convoId, sdp: ans });
+            } else if (p.sdp.type === "answer" && voicePc) {
+              await voicePc.setRemoteDescription(new RTCSessionDescription(p.sdp));
+            }
+          } else if (p.candidate && voicePc) {
+            await voicePc.addIceCandidate(new RTCIceCandidate(p.candidate));
+          }
+        } catch (_) {}
+      });
+
       sock.off("avatar3d:peer_speak");
       sock.on("avatar3d:peer_speak", p => { peerVoiceLevel = Number(p.level || 0); });
+
       sock.off("avatar3d:peer_bubble");
       sock.on("avatar3d:peer_bubble", p => { showFloatingBubble("peer", p.text); });
+
       sock.off("avatar3d:scene_changed");
       sock.on("avatar3d:scene_changed", p => {
         if (p.scene) { myAvatarConfig.scene = p.scene; drawUI(); }
@@ -261,44 +308,54 @@
       el.textContent = text;
       el.style.opacity = "1";
       clearTimeout(el._t);
-      el._t = setTimeout(() => { el.style.opacity = "0"; }, 3400);
+      el._t = setTimeout(() => { el.style.opacity = "0"; }, 3500);
     }
 
-    async function rebuildAvatars() {
+    function rebuildAvatars() {
       if (!scene) return;
       if (myRig?.root) scene.remove(myRig.root);
       if (peerRig?.root) scene.remove(peerRig.root);
 
-      myRig = await loadRiggedHumanoid(THREE, GLTFLoader, myAvatarConfig);
+      myRig = buildCustomizableHumanoid(THREE, myAvatarConfig);
       scene.add(myRig.root);
 
       if (mode === "lounge") {
-        peerRig = await loadRiggedHumanoid(THREE, GLTFLoader, peerConfig);
+        peerRig = buildCustomizableHumanoid(THREE, peerConfig);
         scene.add(peerRig.root);
       }
     }
-
-    async function drawUI() {
+    function drawUI() {
       cancelAnimationFrame(animFrame);
 
+      const inviteBanner = pendingInvite
+        ? `<div style="position:absolute;top:54px;left:12px;right:12px;z-index:20;padding:10px 14px;border-radius:16px;background:rgba(15,23,42,0.95);border:1px solid #38bdf8;display:flex;align-items:center;justify-content:space-between;gap:10px;">
+            <span style="font-size:12.5px;font-weight:800;">🗣️ ${peerName} invites you to <b>${pendingInvite.label}</b></span>
+            <div style="display:flex;gap:6px;">
+              <button type="button" id="a3d-acc-act" class="xf-glass-btn active" style="padding:5px 12px;font-size:11.5px;background:#10b981;border:0;">✅ Accept</button>
+              <button type="button" id="a3d-dec-act" class="xf-glass-btn" style="padding:5px 9px;font-size:11.5px;">✕</button>
+            </div>
+          </div>`
+        : "";
+
       modal.innerHTML = `
-        <div style="padding:12px 14px;display:flex;align-items:center;justify-content:space-between;background:rgba(10,18,28,0.94);border-bottom:1px solid rgba(148,163,184,0.16);z-index:10;">
+        <div style="padding:12px 14px;display:flex;align-items:center;justify-content:space-between;background:rgba(10,18,28,0.95);border-bottom:1px solid rgba(148,163,184,0.16);z-index:10;">
           <button type="button" id="a3d-exit" class="xf-glass-btn" style="padding:5px 11px;">‹ Exit 3D</button>
           <span style="font-size:11.5px;font-weight:800;color:#38bdf8;">
-            ${mode === "customize" ? "✨ Customize 3D Avatar" : (peerPresent ? `🟢 ${peerName} Live in 3D` : `🧍‍♂️ 3D World with ${peerName}`)}
+            ${mode === "customize" ? "✨ Customize Avatar" : (peerPresent ? `🟢 ${peerName} Live` : `🧍‍♂️ 3D World · ${peerName}`)}
           </span>
           <button type="button" id="a3d-toggle-studio" class="xf-glass-btn active" style="padding:5px 11px;font-size:11.5px;background:linear-gradient(135deg,#8b5cf6,#38bdf8);border:0;">
-            ${mode === "lounge" ? "✨ Customize Avatar" : "✅ Save & Enter"}
+            ${mode === "lounge" ? "✨ Customize" : "✅ Save Avatar"}
           </button>
         </div>
 
         <div style="position:relative;flex:1;overflow:hidden;">
-          <canvas id="a3d-canvas" style="width:100%;height:100%;display:block;"></canvas>
-          <div id="a3d-bubble-me" style="position:absolute;left:12%;top:16%;padding:8px 13px;border-radius:16px;background:rgba(56,189,248,0.92);color:#040b12;font-weight:850;font-size:12.5px;opacity:0;transition:opacity 0.25s;pointer-events:none;max-width:165px;"></div>
-          <div id="a3d-bubble-peer" style="position:absolute;right:12%;top:16%;padding:8px 13px;border-radius:16px;background:rgba(168,85,247,0.92);color:#fff;font-weight:850;font-size:12.5px;opacity:0;transition:opacity 0.25s;pointer-events:none;max-width:165px;"></div>
+          <canvas id="a3d-canvas" style="width:100%;height:100%;display:block;touch-action:none;"></canvas>
+          ${inviteBanner}
+          <div id="a3d-bubble-me" style="position:absolute;left:10%;top:18%;padding:8px 13px;border-radius:16px;background:rgba(56,189,248,0.92);color:#040b12;font-weight:850;font-size:12.5px;opacity:0;transition:opacity 0.25s;pointer-events:none;max-width:165px;"></div>
+          <div id="a3d-bubble-peer" style="position:absolute;right:10%;top:18%;padding:8px 13px;border-radius:16px;background:rgba(168,85,247,0.92);color:#fff;font-weight:850;font-size:12.5px;opacity:0;transition:opacity 0.25s;pointer-events:none;max-width:165px;"></div>
 
           ${mode === "lounge" ? `
-            <div style="position:absolute;top:12px;left:12px;right:12px;display:flex;gap:6px;overflow-x:auto;">
+            <div style="position:absolute;top:10px;left:10px;right:10px;display:flex;gap:6px;overflow-x:auto;">
               ${Object.values(window.A3D_WORLDS || {}).map(w => `
                 <button type="button" class="uh-chip ${myAvatarConfig.scene === w.id ? "active" : ""}" data-a3d-sc="${w.id}" style="padding:4px 10px;font-size:11px;white-space:nowrap;flex-shrink:0;">
                   ${w.icon} ${w.name}
@@ -309,37 +366,53 @@
         </div>
 
         ${mode === "customize" ? `
-          <div style="padding:14px 16px calc(20px + env(safe-area-inset-bottom));background:rgba(9,19,30,0.98);border-top:1px solid rgba(148,163,184,0.18);display:flex;flex-direction:column;gap:11px;z-index:10;">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-              <span style="font-size:11px;font-weight:800;opacity:0.75;">HUMANOID</span>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                ${PRESET_HUMANOIDS.map(p => `
-                  <button type="button" class="uh-chip ${myAvatarConfig.glbUrl === p.url ? "active" : ""}" data-glb-preset="${p.url}" style="padding:5px 10px;font-size:11px;">${p.label}</button>
+          <div style="padding:12px 14px calc(18px + env(safe-area-inset-bottom));background:rgba(9,19,30,0.98);border-top:1px solid rgba(148,163,184,0.18);display:flex;flex-direction:column;gap:9px;z-index:10;">
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+              <span style="font-size:11px;font-weight:800;opacity:0.75;">GENDER</span>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="uh-chip ${myAvatarConfig.gender === "female" ? "active" : ""}" data-gender="female" style="padding:4px 12px;font-size:11px;">👩🏾 Female</button>
+                <button type="button" class="uh-chip ${myAvatarConfig.gender === "male" ? "active" : ""}" data-gender="male" style="padding:4px 12px;font-size:11px;">🧑🏽 Male</button>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+              <span style="font-size:11px;font-weight:800;opacity:0.75;">SKIN TONE</span>
+              <div style="display:flex;gap:7px;">
+                ${["#f3cfb3", "#e0ac69", "#c68642", "#8d5524", "#523015"].map(c => `
+                  <button type="button" data-skin="${c}" style="width:24px;height:24px;border-radius:50%;background:${c};border:${myAvatarConfig.skin === c ? "2px solid #fff" : "1px solid rgba(255,255,255,0.2)"};cursor:pointer;"></button>
                 `).join("")}
               </div>
             </div>
             <div style="display:flex;align-items:center;justify-content:space-between;">
-              <span style="font-size:11px;font-weight:800;opacity:0.75;">OUTFIT TINT</span>
-              <div style="display:flex;gap:8px;">
-                ${["", "#38bdf8", "#a855f7", "#10b981", "#f59e0b", "#ef4444"].map(c => `
-                  <button type="button" data-outfit-tint="${c}" style="width:26px;height:26px;border-radius:50%;background:${c || "#94a3b8"};border:${myAvatarConfig.outfitTint === c ? "2px solid #fff" : "1px solid rgba(255,255,255,0.2)"};cursor:pointer;"></button>
+              <span style="font-size:11px;font-weight:800;opacity:0.75;">HAIRSTYLE</span>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                ${["afro", "fade", "locs", "ponytail", "curls"].map(h => `
+                  <button type="button" class="uh-chip ${myAvatarConfig.hairStyle === h ? "active" : ""}" data-hair="${h}" style="padding:4px 8px;font-size:10.5px;text-transform:capitalize;">${h}</button>
                 `).join("")}
               </div>
             </div>
-            <div style="display:flex;gap:8px;">
-              <input id="a3d-custom-glb" class="field-input" placeholder="Or paste any custom .GLB avatar URL..." style="flex:1;background:rgba(255,255,255,0.08);color:#fff;font-size:12px;">
-              <button type="button" id="a3d-apply-glb" class="xf-glass-btn active" style="padding:6px 12px;font-size:11.5px;">Load</button>
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+              <span style="font-size:11px;font-weight:800;opacity:0.75;">FACE & OUTFIT</span>
+              <div style="display:flex;gap:6px;align-items:center;">
+                ${["smile", "shades", "glasses"].map(f => `
+                  <button type="button" class="uh-chip ${myAvatarConfig.faceStyle === f ? "active" : ""}" data-face="${f}" style="padding:4px 8px;font-size:10.5px;text-transform:capitalize;">${f}</button>
+                `).join("")}
+                ${["#38bdf8", "#a855f7", "#10b981", "#f59e0b", "#ef4444"].map(c => `
+                  <button type="button" data-outfit="${c}" style="width:22px;height:22px;border-radius:50%;background:${c};border:${myAvatarConfig.outfitColor === c ? "2px solid #fff" : "0"};cursor:pointer;"></button>
+                `).join("")}
+              </div>
             </div>
           </div>
         ` : `
           <div style="padding:10px 14px calc(16px + env(safe-area-inset-bottom));background:rgba(9,19,30,0.98);border-top:1px solid rgba(148,163,184,0.18);display:flex;flex-direction:column;gap:8px;z-index:10;">
             <div style="display:flex;gap:6px;overflow-x:auto;">
+              <button type="button" id="a3d-voice-btn" class="xf-glass-btn ${voiceLive ? "active" : ""}" style="padding:5px 11px;font-size:11px;flex-shrink:0;${voiceLive ? "background:#10b981;border:0;" : ""}">
+                ${voiceLive ? "🎙️ Live Voice On" : "🔇 Join Live Voice"}
+              </button>
               ${(window.A3D_ACTIVITIES || []).map(a => `
-                <button type="button" class="uh-chip" data-emote="${a.id}" data-label="${a.icon} ${a.label}" data-dur="${a.dur}" style="padding:5px 10px;font-size:11px;white-space:nowrap;flex-shrink:0;">
+                <button type="button" class="uh-chip" data-req-act="${a.id}" data-label="${a.icon} ${a.label}" data-dur="${a.dur}" style="padding:5px 10px;font-size:11px;white-space:nowrap;flex-shrink:0;">
                   ${a.icon} ${a.label}
                 </button>
               `).join("")}
-              <button type="button" id="a3d-mic-btn" class="xf-glass-btn ${micActive ? "active" : ""}" style="padding:5px 10px;font-size:11px;flex-shrink:0;">${micActive ? "🎙️ Lip-Sync On" : "🔇 Mic Off"}</button>
             </div>
             <div style="display:flex;gap:8px;align-items:center;">
               <input id="a3d-chat-inp" class="field-input" placeholder="Speak in 3D bubble..." style="flex:1;border-radius:999px;padding:8px 13px;background:rgba(255,255,255,0.08);color:#fff;font-size:13px;">
@@ -349,68 +422,57 @@
         `}
       `;
 
-            const canvas = $("a3d-canvas");
+      const canvas = $("a3d-canvas");
       const wrap = canvas.parentElement;
-      const getDims = () => ({
-        w: Math.max(300, wrap?.clientWidth || window.innerWidth),
-        h: Math.max(360, wrap?.clientHeight || Math.round(window.innerHeight * 0.68))
-      });
-      const initDims = getDims();
+      const w = Math.max(300, wrap?.clientWidth || window.innerWidth);
+      const h = Math.max(360, wrap?.clientHeight || Math.round(window.innerHeight * 0.68));
 
       scene = new THREE.Scene();
-      camera = new THREE.PerspectiveCamera(58, initDims.w / initDims.h, 0.1, 100);
+      camera = new THREE.PerspectiveCamera(56, w / h, 0.1, 100);
       let camAngle = 0;
-      let camRadius = mode === "customize" ? 4.2 : 5.4;
-      let camHeight = 1.25;
+      let camRadius = mode === "customize" ? 3.6 : 4.8;
 
-      function updateCameraOrbit() {
-        camera.position.set(
-          Math.sin(camAngle) * camRadius,
-          camHeight,
-          Math.cos(camAngle) * camRadius
-        );
-        camera.lookAt(0, 1.05, 0);
+      function updateCamera() {
+        camera.position.set(Math.sin(camAngle) * camRadius, 1.25, Math.cos(camAngle) * camRadius);
+        camera.lookAt(0, 0.95, 0);
       }
-      updateCameraOrbit();
+      updateCamera();
 
-      let dragStartX = null;
-      canvas.onpointerdown = e => { dragStartX = e.clientX; };
+      // 1-Finger Drag to Rotate 360° + 2-Finger Pinch to Zoom
+      let dragX = null;
+      let pinchDist = null;
+      canvas.onpointerdown = e => { dragX = e.clientX; };
       canvas.onpointermove = e => {
-        if (dragStartX === null) return;
-        const dx = e.clientX - dragStartX;
-        dragStartX = e.clientX;
-        camAngle -= dx * 0.01;
-        updateCameraOrbit();
+        if (dragX === null) return;
+        camAngle -= (e.clientX - dragX) * 0.012;
+        dragX = e.clientX;
+        updateCamera();
       };
-      canvas.onpointerup = () => { dragStartX = null; };
-      canvas.onpointercancel = () => { dragStartX = null; };
+      canvas.onpointerup = () => { dragX = null; };
+      canvas.ontouchmove = e => {
+        if (e.touches.length === 2) {
+          const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+          if (pinchDist !== null) {
+            camRadius = Math.max(2.2, Math.min(7.5, camRadius - (d - pinchDist) * 0.015));
+            updateCamera();
+          }
+          pinchDist = d;
+        }
+      };
+      canvas.ontouchend = () => { pinchDist = null; };
 
       renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-      renderer.setSize(initDims.w, initDims.h, false);
+      renderer.setSize(w, h, false);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.25;
 
-      const syncViewport = () => {
-        const d = getDims();
-        camera.aspect = d.w / d.h;
-        camera.updateProjectionMatrix();
-        renderer.setSize(d.w, d.h, false);
-      };
-      setTimeout(syncViewport, 80);
-      window.addEventListener("resize", syncViewport);
-
-
-      const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 1.1);
-      const keyLight = new THREE.DirectionalLight(0xffedd5, 1.5);
-      keyLight.position.set(1.6, 3.4, 3.2);
-      const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.85);
-      rimLight.position.set(-2.4, 2.6, -2.2);
-      scene.add(hemiLight, keyLight, rimLight);
+      const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 1.15);
+      const key = new THREE.DirectionalLight(0xffedd5, 1.4);
+      key.position.set(1.8, 3.6, 3.2);
+      scene.add(hemi, key);
 
       floorMesh = new THREE.Mesh(
-        new THREE.CircleGeometry(5, 48),
-        new THREE.MeshStandardMaterial({ color: "#1e293b", roughness: 0.55 })
+        new THREE.CircleGeometry(5.5, 48),
+        new THREE.MeshStandardMaterial({ color: "#1e293b", roughness: 0.6 })
       );
       floorMesh.rotation.x = -Math.PI / 2;
       scene.add(floorMesh);
@@ -419,22 +481,15 @@
         window.buildA3DWorldProps(THREE, scene, myAvatarConfig.scene);
       }
 
-      try {
-        await rebuildAvatars();
-      } catch (_) {
-        showFloatingBubble("me", "Loading 3D model...");
-      }
+      rebuildAvatars();
 
       const timeArr = new Uint8Array(64);
-      let prevTime = performance.now();
       function animate() {
         animFrame = requestAnimationFrame(animate);
         const now = Date.now();
-        const dt = (performance.now() - prevTime) / 1000;
-        prevTime = performance.now();
         const t = now * 0.003;
 
-        if (micActive && micAnalyser) {
+        if (voiceLive && micAnalyser) {
           micAnalyser.getByteTimeDomainData(timeArr);
           let sum = 0;
           for (let i = 0; i < timeArr.length; i++) sum += Math.abs(timeArr[i] - 128);
@@ -444,18 +499,18 @@
           myVoiceLevel = 0;
         }
 
-        if (myRig?.mixer) myRig.mixer.update(dt);
-        if (peerRig?.mixer) peerRig.mixer.update(dt);
-
-        animateHumanoidBones(myRig, { isMe: true, activeAction, now, t, mode, voiceLevel: myVoiceLevel });
-        animateHumanoidBones(peerRig, { isMe: false, activeAction, now, t, mode, voiceLevel: peerVoiceLevel });
+        if (window.applyA3DChoreography) {
+          window.applyA3DChoreography({ myRig, peerRig, activeAction, now, t, mode, myVoiceLevel, peerVoiceLevel });
+        }
 
         renderer.render(scene, camera);
       }
       animate();
+
       $("a3d-exit").onclick = () => {
         cancelAnimationFrame(animFrame);
-        if (micStream) { micStream.getTracks().forEach(tr => tr.stop()); micStream = null; }
+        if (localAudioStream) { localAudioStream.getTracks().forEach(tr => tr.stop()); localAudioStream = null; }
+        if (voicePc) { voicePc.close(); voicePc = null; }
         if (sock) sock.emit("avatar3d:leave", { convoId });
         modal.style.display = "none";
       };
@@ -473,19 +528,24 @@
         drawUI();
       };
 
-      modal.querySelectorAll("[data-glb-preset]").forEach(b => {
-        b.onclick = () => { myAvatarConfig.glbUrl = b.dataset.glbPreset; drawUI(); };
-      });
-      modal.querySelectorAll("[data-outfit-tint]").forEach(b => {
-        b.onclick = () => { myAvatarConfig.outfitTint = b.dataset.outfitTint; drawUI(); };
-      });
-      if ($("a3d-apply-glb")) {
-        $("a3d-apply-glb").onclick = () => {
-          const val = $("a3d-custom-glb")?.value?.trim();
-          if (val) { myAvatarConfig.glbUrl = val; drawUI(); }
+      if ($("a3d-acc-act")) {
+        $("a3d-acc-act").onclick = () => {
+          if (!pendingInvite) return;
+          if (sock) sock.emit("avatar3d:action_accept", { convoId, ...pendingInvite });
+          activeAction = { type: pendingInvite.emote, until: Date.now() + Number(pendingInvite.dur || 10000) };
+          pendingInvite = null;
+          drawUI();
         };
       }
+      if ($("a3d-dec-act")) {
+        $("a3d-dec-act").onclick = () => { pendingInvite = null; drawUI(); };
+      }
 
+      modal.querySelectorAll("[data-gender]").forEach(b => { b.onclick = () => { myAvatarConfig.gender = b.dataset.gender; drawUI(); }; });
+      modal.querySelectorAll("[data-skin]").forEach(b => { b.onclick = () => { myAvatarConfig.skin = b.dataset.skin; drawUI(); }; });
+      modal.querySelectorAll("[data-hair]").forEach(b => { b.onclick = () => { myAvatarConfig.hairStyle = b.dataset.hair; drawUI(); }; });
+      modal.querySelectorAll("[data-face]").forEach(b => { b.onclick = () => { myAvatarConfig.faceStyle = b.dataset.face; drawUI(); }; });
+      modal.querySelectorAll("[data-outfit]").forEach(b => { b.onclick = () => { myAvatarConfig.outfitColor = b.dataset.outfit; drawUI(); }; });
       modal.querySelectorAll("[data-a3d-sc]").forEach(b => {
         b.onclick = () => {
           myAvatarConfig.scene = b.dataset.a3dSc;
@@ -494,30 +554,30 @@
         };
       });
 
-      modal.querySelectorAll("[data-emote]").forEach(b => {
+      modal.querySelectorAll("[data-req-act]").forEach(b => {
         b.onclick = () => {
-          const emote = b.dataset.emote;
-          const label = b.dataset.label;
-          const dur = Number(b.dataset.dur || 6000);
-          activeAction = { type: emote, until: Date.now() + dur };
-          showFloatingBubble("me", label);
-          if (sock) sock.emit("avatar3d:emote", { convoId, emote, label });
+          const payload = { convoId, emote: b.dataset.reqAct, label: b.dataset.label, dur: Number(b.dataset.dur || 10000) };
+          showFloatingBubble("me", `Hey ${peerName}, let's ${b.dataset.label}!`);
+          activeAction = { type: payload.emote, until: Date.now() + payload.dur };
+          if (sock) sock.emit("avatar3d:action_request", payload);
         };
       });
 
-      if ($("a3d-mic-btn")) {
-        $("a3d-mic-btn").onclick = async () => {
-          if (!micActive) {
-            micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if ($("a3d-voice-btn")) {
+        $("a3d-voice-btn").onclick = async () => {
+          if (!voiceLive) {
+            localAudioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
             const ctx = new (window.AudioContext || window.webkitAudioContext)();
-            const src = ctx.createMediaStreamSource(micStream);
+            const src = ctx.createMediaStreamSource(localAudioStream);
             micAnalyser = ctx.createAnalyser();
             micAnalyser.fftSize = 64;
             src.connect(micAnalyser);
-            micActive = true;
+            voiceLive = true;
+            await setupLiveVoicePeer(true);
           } else {
-            micActive = false;
-            if (micStream) { micStream.getTracks().forEach(tr => tr.stop()); micStream = null; }
+            voiceLive = false;
+            if (localAudioStream) { localAudioStream.getTracks().forEach(tr => tr.stop()); localAudioStream = null; }
+            if (voicePc) { voicePc.close(); voicePc = null; }
           }
           drawUI();
         };
