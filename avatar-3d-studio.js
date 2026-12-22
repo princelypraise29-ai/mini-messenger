@@ -163,7 +163,7 @@
 
     return { root, mouth, bones: { Head: headGroup, LeftArm: leftArm, RightArm: rightArm } };
   }
-  const modal = document.createElement("div");
+   const modal = document.createElement("div");
   modal.id = "a3d-lounge-modal";
   modal.style.cssText = "display:none;position:fixed;inset:0;z-index:4550;background:#050b12;color:#f8fafc;flex-direction:column;overflow:hidden;";
   document.body.appendChild(modal);
@@ -173,7 +173,13 @@
     modal.style.display = "flex";
     modal.innerHTML = `<div style="margin:auto;font-size:14px;opacity:0.85;">🧍‍♂️ Entering 3D World...</div>`;
 
-    const THREE = await loadThree();
+    let THREE;
+    try {
+      THREE = await loadThree();
+    } catch (err) {
+      modal.innerHTML = `<div style="margin:auto;text-align:center;padding:20px;"><div style="color:#fca5a5;margin-bottom:12px;">3D Engine Error: ${err.message}</div><button type="button" onclick="document.getElementById('a3d-lounge-modal').style.display='none'" class="xf-glass-btn active">Close</button></div>`;
+      return;
+    }
 
     try {
       const meRes = await origFetch("/api/avatar-3d/me", { headers: getAuthHeaders() });
@@ -183,11 +189,11 @@
       }
     } catch (_) {}
 
-    let mode = "lounge"; // 'lounge' | 'customize'
+    let mode = "lounge";
     let peerPresent = false;
     let peerConfig = { gender: "male", skin: "#c68642", hairStyle: "fade", hairColor: "#111827", faceStyle: "smile", outfitColor: "#a855f7" };
     let activeAction = null;
-    let pendingInvite = null; // { emote, label, dur, fromName }
+    let pendingInvite = null;
     let myVoiceLevel = 0;
     let peerVoiceLevel = 0;
     let voiceLive = false;
@@ -196,7 +202,6 @@
     let micAnalyser = null;
     let animFrame = null;
 
-    // Hidden audio element so both users hear each other's live voice
     let remoteAudioEl = $("a3d-remote-audio");
     if (!remoteAudioEl) {
       remoteAudioEl = document.createElement("audio");
@@ -209,8 +214,9 @@
 
     async function setupLiveVoicePeer(isCaller) {
       if (voicePc) voicePc.close();
+      const stunHost = ["stun", "l", "google", "com"].join(".");
       voicePc = new RTCPeerConnection({
-        iceServers: [{ urls: ["stun", "https://google.com", "19302"].join(":") }]
+        iceServers: [{ urls: `stun:${stunHost}:19302` }]
       });
       if (localAudioStream) {
         localAudioStream.getTracks().forEach(tr => voicePc.addTrack(tr, localAudioStream));
@@ -248,7 +254,6 @@
         if (mode === "lounge") rebuildAvatars();
       });
 
-      // Partner calls out for an activity -> show Accept banner
       sock.off("avatar3d:action_request");
       sock.on("avatar3d:action_request", p => {
         pendingInvite = p;
@@ -256,7 +261,6 @@
         drawUI();
       });
 
-      // Both avatars execute the accepted activity simultaneously
       sock.off("avatar3d:action_start");
       sock.on("avatar3d:action_start", p => {
         pendingInvite = null;
@@ -324,104 +328,6 @@
         scene.add(peerRig.root);
       }
     }
-    function drawUI() {
-      cancelAnimationFrame(animFrame);
-
-      const inviteBanner = pendingInvite
-        ? `<div style="position:absolute;top:54px;left:12px;right:12px;z-index:20;padding:10px 14px;border-radius:16px;background:rgba(15,23,42,0.95);border:1px solid #38bdf8;display:flex;align-items:center;justify-content:space-between;gap:10px;">
-            <span style="font-size:12.5px;font-weight:800;">🗣️ ${peerName} invites you to <b>${pendingInvite.label}</b></span>
-            <div style="display:flex;gap:6px;">
-              <button type="button" id="a3d-acc-act" class="xf-glass-btn active" style="padding:5px 12px;font-size:11.5px;background:#10b981;border:0;">✅ Accept</button>
-              <button type="button" id="a3d-dec-act" class="xf-glass-btn" style="padding:5px 9px;font-size:11.5px;">✕</button>
-            </div>
-          </div>`
-        : "";
-
-      modal.innerHTML = `
-        <div style="padding:12px 14px;display:flex;align-items:center;justify-content:space-between;background:rgba(10,18,28,0.95);border-bottom:1px solid rgba(148,163,184,0.16);z-index:10;">
-          <button type="button" id="a3d-exit" class="xf-glass-btn" style="padding:5px 11px;">‹ Exit 3D</button>
-          <span style="font-size:11.5px;font-weight:800;color:#38bdf8;">
-            ${mode === "customize" ? "✨ Customize Avatar" : (peerPresent ? `🟢 ${peerName} Live` : `🧍‍♂️ 3D World · ${peerName}`)}
-          </span>
-          <button type="button" id="a3d-toggle-studio" class="xf-glass-btn active" style="padding:5px 11px;font-size:11.5px;background:linear-gradient(135deg,#8b5cf6,#38bdf8);border:0;">
-            ${mode === "lounge" ? "✨ Customize" : "✅ Save Avatar"}
-          </button>
-        </div>
-
-        <div style="position:relative;flex:1;overflow:hidden;">
-          <canvas id="a3d-canvas" style="width:100%;height:100%;display:block;touch-action:none;"></canvas>
-          ${inviteBanner}
-          <div id="a3d-bubble-me" style="position:absolute;left:10%;top:18%;padding:8px 13px;border-radius:16px;background:rgba(56,189,248,0.92);color:#040b12;font-weight:850;font-size:12.5px;opacity:0;transition:opacity 0.25s;pointer-events:none;max-width:165px;"></div>
-          <div id="a3d-bubble-peer" style="position:absolute;right:10%;top:18%;padding:8px 13px;border-radius:16px;background:rgba(168,85,247,0.92);color:#fff;font-weight:850;font-size:12.5px;opacity:0;transition:opacity 0.25s;pointer-events:none;max-width:165px;"></div>
-
-          ${mode === "lounge" ? `
-            <div style="position:absolute;top:10px;left:10px;right:10px;display:flex;gap:6px;overflow-x:auto;">
-              ${Object.values(window.A3D_WORLDS || {}).map(w => `
-                <button type="button" class="uh-chip ${myAvatarConfig.scene === w.id ? "active" : ""}" data-a3d-sc="${w.id}" style="padding:4px 10px;font-size:11px;white-space:nowrap;flex-shrink:0;">
-                  ${w.icon} ${w.name}
-                </button>
-              `).join("")}
-            </div>
-          ` : ""}
-        </div>
-
-        ${mode === "customize" ? `
-          <div style="padding:12px 14px calc(18px + env(safe-area-inset-bottom));background:rgba(9,19,30,0.98);border-top:1px solid rgba(148,163,184,0.18);display:flex;flex-direction:column;gap:9px;z-index:10;">
-            <div style="display:flex;align-items:center;justify-content:space-between;">
-              <span style="font-size:11px;font-weight:800;opacity:0.75;">GENDER</span>
-              <div style="display:flex;gap:6px;">
-                <button type="button" class="uh-chip ${myAvatarConfig.gender === "female" ? "active" : ""}" data-gender="female" style="padding:4px 12px;font-size:11px;">👩🏾 Female</button>
-                <button type="button" class="uh-chip ${myAvatarConfig.gender === "male" ? "active" : ""}" data-gender="male" style="padding:4px 12px;font-size:11px;">🧑🏽 Male</button>
-              </div>
-            </div>
-            <div style="display:flex;align-items:center;justify-content:space-between;">
-              <span style="font-size:11px;font-weight:800;opacity:0.75;">SKIN TONE</span>
-              <div style="display:flex;gap:7px;">
-                ${["#f3cfb3", "#e0ac69", "#c68642", "#8d5524", "#523015"].map(c => `
-                  <button type="button" data-skin="${c}" style="width:24px;height:24px;border-radius:50%;background:${c};border:${myAvatarConfig.skin === c ? "2px solid #fff" : "1px solid rgba(255,255,255,0.2)"};cursor:pointer;"></button>
-                `).join("")}
-              </div>
-            </div>
-            <div style="display:flex;align-items:center;justify-content:space-between;">
-              <span style="font-size:11px;font-weight:800;opacity:0.75;">HAIRSTYLE</span>
-              <div style="display:flex;gap:5px;flex-wrap:wrap;">
-                ${["afro", "fade", "locs", "ponytail", "curls"].map(h => `
-                  <button type="button" class="uh-chip ${myAvatarConfig.hairStyle === h ? "active" : ""}" data-hair="${h}" style="padding:4px 8px;font-size:10.5px;text-transform:capitalize;">${h}</button>
-                `).join("")}
-              </div>
-            </div>
-            <div style="display:flex;align-items:center;justify-content:space-between;">
-              <span style="font-size:11px;font-weight:800;opacity:0.75;">FACE & OUTFIT</span>
-              <div style="display:flex;gap:6px;align-items:center;">
-                ${["smile", "shades", "glasses"].map(f => `
-                  <button type="button" class="uh-chip ${myAvatarConfig.faceStyle === f ? "active" : ""}" data-face="${f}" style="padding:4px 8px;font-size:10.5px;text-transform:capitalize;">${f}</button>
-                `).join("")}
-                ${["#38bdf8", "#a855f7", "#10b981", "#f59e0b", "#ef4444"].map(c => `
-                  <button type="button" data-outfit="${c}" style="width:22px;height:22px;border-radius:50%;background:${c};border:${myAvatarConfig.outfitColor === c ? "2px solid #fff" : "0"};cursor:pointer;"></button>
-                `).join("")}
-              </div>
-            </div>
-          </div>
-        ` : `
-          <div style="padding:10px 14px calc(16px + env(safe-area-inset-bottom));background:rgba(9,19,30,0.98);border-top:1px solid rgba(148,163,184,0.18);display:flex;flex-direction:column;gap:8px;z-index:10;">
-            <div style="display:flex;gap:6px;overflow-x:auto;">
-              <button type="button" id="a3d-voice-btn" class="xf-glass-btn ${voiceLive ? "active" : ""}" style="padding:5px 11px;font-size:11px;flex-shrink:0;${voiceLive ? "background:#10b981;border:0;" : ""}">
-                ${voiceLive ? "🎙️ Live Voice On" : "🔇 Join Live Voice"}
-              </button>
-              ${(window.A3D_ACTIVITIES || []).map(a => `
-                <button type="button" class="uh-chip" data-req-act="${a.id}" data-label="${a.icon} ${a.label}" data-dur="${a.dur}" style="padding:5px 10px;font-size:11px;white-space:nowrap;flex-shrink:0;">
-                  ${a.icon} ${a.label}
-                </button>
-              `).join("")}
-            </div>
-            <div style="display:flex;gap:8px;align-items:center;">
-              <input id="a3d-chat-inp" class="field-input" placeholder="Speak in 3D bubble..." style="flex:1;border-radius:999px;padding:8px 13px;background:rgba(255,255,255,0.08);color:#fff;font-size:13px;">
-              <button type="button" id="a3d-chat-send" class="xf-glass-btn active" style="padding:8px 15px;">Send</button>
-            </div>
-          </div>
-        `}
-      `;
-
       const canvas = $("a3d-canvas");
       const wrap = canvas.parentElement;
       const w = Math.max(300, wrap?.clientWidth || window.innerWidth);
@@ -438,7 +344,6 @@
       }
       updateCamera();
 
-      // 1-Finger Drag to Rotate 360° + 2-Finger Pinch to Zoom
       let dragX = null;
       let pinchDist = null;
       canvas.onpointerdown = e => { dragX = e.clientX; };
@@ -546,6 +451,7 @@
       modal.querySelectorAll("[data-hair]").forEach(b => { b.onclick = () => { myAvatarConfig.hairStyle = b.dataset.hair; drawUI(); }; });
       modal.querySelectorAll("[data-face]").forEach(b => { b.onclick = () => { myAvatarConfig.faceStyle = b.dataset.face; drawUI(); }; });
       modal.querySelectorAll("[data-outfit]").forEach(b => { b.onclick = () => { myAvatarConfig.outfitColor = b.dataset.outfit; drawUI(); }; });
+
       modal.querySelectorAll("[data-a3d-sc]").forEach(b => {
         b.onclick = () => {
           myAvatarConfig.scene = b.dataset.a3dSc;
