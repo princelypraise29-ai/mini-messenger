@@ -336,15 +336,9 @@
         stage.appendChild(inv);
       }
 
-      if (mode === "lounge") {
+            if (mode === "lounge") {
         const worldBar = document.createElement("div");
         worldBar.style.cssText = "position:absolute;top:10px;left:10px;right:10px;display:flex;gap:6px;overflow-x:auto;z-index:5;";
-        const worldsList = Object.values(window.A3D_WORLDS || {
-          street: { id: "street", icon: "🏙️", name: "City Street" },
-          restaurant: { id: "restaurant", icon: "🍽️", name: "Restaurant" },
-          park: { id: "park", icon: "🌳", name: "Park" },
-          house: { id: "house", icon: "🏠", name: "House" }
-        });
         const worldsList = Object.values(window.A3D_WORLDS || {
           street: { id: "street", icon: "🏙️", name: "City Street" },
           restaurant: { id: "restaurant", icon: "🍽️", name: "Restaurant" },
@@ -444,6 +438,7 @@
             pinchDist = d;
           }
         };
+
         canvas.ontouchend = () => { pinchDist = null; };
 
         renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
