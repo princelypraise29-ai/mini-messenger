@@ -421,9 +421,11 @@
         updateCamera();
       };
       canvas.onpointerup = () => { dragX = null; };
-      canvas.ontouchmove = e => {
-        if (e.touches.length === 2) {
-          const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+           canvas.ontouchmove = e => {
+        if (e.touches && e.touches.length === 2) {
+          const t0 = e.touches[0];
+          const t1 = e.touches[1];
+          const d = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
           if (pinchDist !== null) {
             camRadius = Math.max(2.2, Math.min(7.5, camRadius - (d - pinchDist) * 0.015));
             updateCamera();
@@ -436,6 +438,15 @@
       renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
       renderer.setSize(w, h, false);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      setTimeout(() => {
+        const nw = wrap?.clientWidth || window.innerWidth;
+        const nh = wrap?.clientHeight || Math.round(window.innerHeight * 0.68);
+        if (nw > 0 && nh > 0) {
+          camera.aspect = nw / nh;
+          camera.updateProjectionMatrix();
+          renderer.setSize(nw, nh, false);
+        }
+      }, 60);
 
       const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 1.15);
       const key = new THREE.DirectionalLight(0xffedd5, 1.4);
