@@ -34,130 +34,82 @@
     return headers;
   }
 
-  let threePromise = null;
-  function loadThreeEngine() {
-    if (threePromise) return threePromise;
-    threePromise = import("/vendor/three/three.module.js").catch(err => {
-      threePromise = null;
-      throw err;
-    });
-    return threePromise;
+   let gltfEngineCache = null;
+  async function getGltfEngine() {
+    if (gltfEngineCache) return gltfEngineCache;
+    const [THREE, loaderMod] = await Promise.all([
+      import("three"),
+      import("three/addons/loaders/GLTFLoader.js")
+    ]);
+    gltfEngineCache = { THREE, GLTFLoader: loaderMod.GLTFLoader };
+    return gltfEngineCache;
   }
 
-  function buildHumanoid(THREE, cfg) {
+  function loadSanAndreasHumanoid(THREE, GLTFLoader, cfg) {
     const isFem = cfg.gender === "female";
-    const root = new THREE.Group();
-    const skinMat = new THREE.MeshStandardMaterial({ color: cfg.skin || "#8d5524", roughness: 0.45 });
-    const outfitMat = new THREE.MeshStandardMaterial({ color: cfg.outfitColor || "#38bdf8", roughness: 0.5 });
-    const pantsMat = new THREE.MeshStandardMaterial({ color: "#1e293b", roughness: 0.65 });
-    const hairMat = new THREE.MeshStandardMaterial({ color: cfg.hairColor || "#111827", roughness: 0.65 });
-    const whiteMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.15 });
-    const irisMat = new THREE.MeshStandardMaterial({ color: "#1e1b18", roughness: 0.15 });
-    const lipMat = new THREE.MeshStandardMaterial({ color: isFem ? "#be185d" : "#7f3f3b", roughness: 0.4 });
+    const presetUrl = isFem ? "/api/avatar-3d/preset/amara" : "/api/avatar-3d/preset/marcus";
 
-    [-0.11, 0.11].forEach(x => {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(isFem ? 0.072 : 0.082, 0.058, 0.72, 16), pantsMat);
-      leg.position.set(x, 0.36, 0);
-      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.2), whiteMat);
-      shoe.position.set(x, 0.035, 0.04);
-      root.add(leg, shoe);
-    });
+    return new Promise((resolve) => {
+      const loader = new GLTFLoader();
+      loader.load(
+        presetUrl,
+        (gltf) => {
+          const model = gltf.scene;
+          const bones = {};
 
-    const torso = new THREE.Mesh(
-      new THREE.CylinderGeometry(isFem ? 0.19 : 0.24, isFem ? 0.16 : 0.2, 0.62, 22),
-      outfitMat
-    );
-    torso.position.y = 1.02;
-    root.add(torso);
+          model.traverse((obj) => {
+            if (obj.isMesh && obj.material) {
+              const name = (obj.material.name || obj.name || "").toLowerCase();
+              if (cfg.outfitColor && (name.includes("cloth") || name.includes("shirt") || name.includes("jacket") || name.includes("suit") || name.includes("body"))) {
+                obj.material = obj.material.clone();
+                obj.material.color.lerp(new THREE.Color(cfg.outfitColor), 0.45);
+              }
+            }
+            if (obj.isBone) {
+              bones[obj.name] = obj;
+            }
+          });
 
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.14, 14), skinMat);
-    neck.position.y = 1.38;
-    root.add(neck);
+          model.updateMatrixWorld(true);
+          const box = new THREE.Box3().setFromObject(model);
+          const size = new THREE.Vector3();
+          box.getSize(size);
+          if (size.y > 0) model.scale.setScalar(1.62 / size.y);
 
-    const headGroup = new THREE.Group();
-    headGroup.position.y = 1.58;
-    root.add(headGroup);
+          model.updateMatrixWorld(true);
+          const pivot = new THREE.Group();
+          const box2 = new THREE.Box3().setFromObject(model);
+          const center2 = new THREE.Vector3();
+          box2.getCenter(center2);
+          model.position.set(-center2.x, -box2.min.y, -center2.z);
+          if (!isFem) model.rotation.y = Math.PI;
+          pivot.add(model);
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 28, 28), skinMat);
-    head.scale.set(0.94, 1.05, 0.96);
-    headGroup.add(head);
+          const mixer = gltf.animations?.length ? new THREE.AnimationMixer(model) : null;
+          if (mixer && gltf.animations[0]) {
+            const act = mixer.clipAction(gltf.animations[0]);
+            act.timeScale = 0.65;
+            act.play();
+          }
 
-    [-0.072, 0.072].forEach(ex => {
-      const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.038, 14, 14), whiteMat);
-      sclera.position.set(ex, 0.03, 0.175);
-      const iris = new THREE.Mesh(new THREE.SphereGeometry(0.022, 12, 12), irisMat);
-      iris.position.set(ex, 0.03, 0.198);
-      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.007, 8, 8), whiteMat);
-      glint.position.set(ex + 0.008, 0.038, 0.215);
-      headGroup.add(sclera, iris, glint);
-    });
-
-    const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.012, 10, 18, Math.PI), lipMat);
-    mouth.rotation.x = Math.PI;
-    mouth.position.set(0, -0.068, 0.192);
-    headGroup.add(mouth);
-
-    if (cfg.faceStyle === "shades" || cfg.faceStyle === "glasses") {
-      const frameColor = cfg.faceStyle === "shades" ? "#090d16" : "#38bdf8";
-      const frame = new THREE.Mesh(
-        new THREE.BoxGeometry(0.32, 0.062, 0.035),
-        new THREE.MeshStandardMaterial({ color: frameColor, transparent: cfg.faceStyle === "glasses", opacity: cfg.faceStyle === "glasses" ? 0.55 : 1 })
+          resolve({
+            root: pivot,
+            mixer,
+            bones: {
+              Head: bones.Head || bones.mixamorigHead || null,
+              LeftArm: bones.LeftArm || bones.mixamorigLeftArm || null,
+              RightArm: bones.RightArm || bones.mixamorigRightArm || null
+            }
+          });
+        },
+        undefined,
+        () => resolve({ root: new THREE.Group(), bones: {} })
       );
-      frame.position.set(0, 0.03, 0.205);
-      headGroup.add(frame);
-    }
-
-    if (cfg.hairStyle === "afro") {
-      const afro = new THREE.Mesh(new THREE.SphereGeometry(0.27, 24, 24), hairMat);
-      afro.position.set(0, 0.08, -0.03);
-      headGroup.add(afro);
-    } else if (cfg.hairStyle === "ponytail") {
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.22, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.52), hairMat);
-      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.04, 0.34, 12), hairMat);
-      tail.position.set(0, 0.04, -0.22);
-      tail.rotation.x = 0.35;
-      headGroup.add(cap, tail);
-    } else if (cfg.hairStyle === "locs") {
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.22, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
-      headGroup.add(cap);
-      for (let i = -3; i <= 3; i++) {
-        const loc = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.016, 0.36, 8), hairMat);
-        loc.position.set(i * 0.052, -0.05, -0.15);
-        headGroup.add(loc);
-      }
-    } else if (cfg.hairStyle === "curls") {
-      for (let i = 0; i < 18; i++) {
-        const ang = (i / 18) * Math.PI * 2;
-        const puff = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 12), hairMat);
-        puff.position.set(Math.cos(ang) * 0.18, 0.11 + Math.sin(i * 1.7) * 0.09, Math.sin(ang) * 0.17 - 0.02);
-        headGroup.add(puff);
-      }
-    } else {
-      const fade = new THREE.Mesh(new THREE.SphereGeometry(0.22, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), hairMat);
-      fade.position.y = 0.02;
-      headGroup.add(fade);
-    }
-
-    function buildArm(side) {
-      const pivot = new THREE.Group();
-      pivot.position.set(side * (isFem ? 0.25 : 0.3), 1.28, 0);
-      const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.058, 0.28, 12), outfitMat);
-      sleeve.position.y = -0.14;
-      const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.045, 0.26, 12), skinMat);
-      forearm.position.y = -0.39;
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 12), skinMat);
-      hand.position.y = -0.54;
-      pivot.add(sleeve, forearm, hand);
-      return pivot;
-    }
-
-    const leftArm = buildArm(-1);
-    const rightArm = buildArm(1);
-    root.add(leftArm, rightArm);
-
-    return { root, mouth, bones: { Head: headGroup, LeftArm: leftArm, RightArm: rightArm } };
+    });
   }
 // === END OF PART 1 ===
+
+
   const modal = document.createElement("div");
   modal.id = "a3d-lounge-modal";
   modal.style.cssText = "display:none;position:fixed;inset:0;z-index:4550;background:#08121e;color:#f8fafc;flex-direction:column;overflow:hidden;";
@@ -170,7 +122,10 @@
 
     let THREE;
     try {
-      THREE = await loadThreeEngine();
+         const eng = await getGltfEngine();
+   THREE = eng.THREE;
+   var GLTFLoader = eng.GLTFLoader;
+
     } catch (err) {
       modal.innerHTML = `<div style="margin:auto;text-align:center;padding:24px;"><div style="color:#fca5a5;margin-bottom:12px;">3D Engine Load Failed: ${err.message}</div><button type="button" onclick="document.getElementById('a3d-lounge-modal').style.display='none'" class="xf-glass-btn active">Close</button></div>`;
       return;
@@ -286,17 +241,17 @@
       el._t = setTimeout(() => { el.style.opacity = "0"; }, 3500);
     }
 
-    function rebuildAvatars() {
-      if (!scene) return;
-      if (myRig?.root) scene.remove(myRig.root);
-      if (peerRig?.root) scene.remove(peerRig.root);
-      myRig = buildHumanoid(THREE, myAvatarConfig);
-      scene.add(myRig.root);
-      if (mode === "lounge") {
-        peerRig = buildHumanoid(THREE, peerConfig);
-        scene.add(peerRig.root);
-      }
-    }
+   async function rebuildAvatars() {
+   if (!scene) return;
+   if (myRig?.root) scene.remove(myRig.root);
+   if (peerRig?.root) scene.remove(peerRig.root);
+   myRig = await loadSanAndreasHumanoid(THREE, GLTFLoader, myAvatarConfig);
+   scene.add(myRig.root);
+   if (mode === "lounge") {
+     peerRig = await loadSanAndreasHumanoid(THREE, GLTFLoader, peerConfig);
+     scene.add(peerRig.root);
+   }
+ }
 
     function drawUI() {
       cancelAnimationFrame(animFrame);
@@ -474,6 +429,8 @@
           } else {
             myVoiceLevel = 0;
           }
+          if (myRig?.mixer) myRig.mixer.update(0.016);
+          if (peerRig?.mixer) peerRig.mixer.update(0.016);
           if (window.applyA3DChoreography) {
             window.applyA3DChoreography({ myRig, peerRig, activeAction, now, t, mode, myVoiceLevel, peerVoiceLevel });
           }
