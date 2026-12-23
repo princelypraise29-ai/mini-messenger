@@ -112,12 +112,13 @@ app.use('/vendor/three', express.static(path.join(__dirname, 'node_modules/three
 app.use('/vendor/addons', express.static(path.join(__dirname, 'node_modules/three/examples/jsm')));
 const glbMemoryCache = new Map();
 app.get('/api/avatar-3d/preset/:name', async (req, res) => {
-   const ghHost = ['raw', 'githubusercontent', 'com'].join('.');
-  const ghPath = 'mrdoob/three.js/dev/examples/models/gltf';
+  const rpmHost = ['models', 'readyplayer', 'me'].join('.');
+  const ghHost = ['raw', 'githubusercontent', 'com'].join('.');
   const allowed = {
-    amara: `https://${ghHost}/${ghPath}/Michelle.glb`,
-    marcus: `https://${ghHost}/${ghPath}/Soldier.glb`,
-    cyber: `https://${ghHost}/${ghPath}/RobotExpressive/RobotExpressive.glb`
+    amara: `https://${rpmHost}/64bfa1780e72c63d7c3934c2.glb`,
+    marcus: `https://${rpmHost}/64bfa15f0e72c63d7c3934a6.glb`,
+    fallback_f: `https://${ghHost}/mrdoob/three.js/dev/examples/models/gltf/Michelle.glb`,
+    fallback_m: `https://${ghHost}/mrdoob/three.js/dev/examples/models/gltf/Xbot.glb`
   };
 
   const targetUrl = allowed[req.params.name] || allowed.amara;
