@@ -85,12 +85,7 @@
           if (!isFem) model.rotation.y = Math.PI;
           pivot.add(model);
 
-          const mixer = gltf.animations?.length ? new THREE.AnimationMixer(model) : null;
-          if (mixer && gltf.animations[0]) {
-            const act = mixer.clipAction(gltf.animations[0]);
-            act.timeScale = 0.65;
-            act.play();
-          }
+          const mixer = null;
 
           resolve({
             root: pivot,
@@ -400,10 +395,10 @@
         renderer.setSize(w, h, false);
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
-        const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 1.2);
-        const key = new THREE.DirectionalLight(0xffedd5, 1.45);
-        key.position.set(1.8, 3.6, 3.2);
-        scene.add(hemi, key);
+       const faceLight = new THREE.DirectionalLight(0xffffff, 1.35);
+       faceLight.position.set(0, 1.8, 3.5);
+       scene.add(faceLight);
+       scene.add(hemi, key);
 
         floorMesh = new THREE.Mesh(
           new THREE.CircleGeometry(5.5, 48),
