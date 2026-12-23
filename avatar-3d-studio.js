@@ -395,9 +395,12 @@
         renderer.setSize(w, h, false);
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
-       const faceLight = new THREE.DirectionalLight(0xffffff, 1.35);
-       faceLight.position.set(0, 1.8, 3.5);
-       scene.add(faceLight);
+        const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 1.25);
+        const key = new THREE.DirectionalLight(0xffedd5, 1.45);
+        key.position.set(1.8, 3.6, 3.2);
+        const faceLight = new THREE.DirectionalLight(0xffffff, 1.35);
+        faceLight.position.set(0, 1.8, 3.5);
+        scene.add(hemi, key, faceLight);
        scene.add(hemi, key);
 
         floorMesh = new THREE.Mesh(
